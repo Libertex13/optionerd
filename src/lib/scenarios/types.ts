@@ -8,6 +8,12 @@ export type ScenarioLeg = {
   qty: number;
 };
 
+export type ScenarioStockLeg = {
+  side: "long" | "short";
+  qty: number;
+  entryPrice: number;
+};
+
 export type DecisionPoint = {
   date: string;
   kind: MomentKind;
@@ -41,6 +47,7 @@ export type ScenarioConfig = {
   contextFrom?: string;
   contextTo?: string;
   legs: ScenarioLeg[];
+  stockLeg?: ScenarioStockLeg;
   decisions: DecisionPoint[];
   retrospective: ScenarioRetrospective;
 };

@@ -779,10 +779,13 @@ export function OptionsCalculator({
         return (intrinsic * mult - leg.premium * mult) * leg.quantity * 100;
       };
 
-      const legSums = mixedExpiry ? [] : optionLegs.map((leg, i) => {
-        const label = `${leg.positionType === "long" ? "BUY" : "SELL"} ${leg.quantity}x ${leg.optionType.toUpperCase()} $${leg.strikePrice.toFixed(0)}`;
+      const legSums = mixedExpiry ? [] : allLegs.map((leg, i) => {
+        const isOption = "optionType" in leg;
+        const label = isOption
+          ? `${leg.positionType === "long" ? "BUY" : "SELL"} ${leg.quantity}x ${leg.optionType.toUpperCase()} $${leg.strikePrice.toFixed(0)}`
+          : `${leg.positionType === "long" ? "LONG" : "SHORT"} ${leg.quantity} SHARES`;
 
-        // Scan payoff points for this leg's max/min
+        // Scan payoff points for this leg's max/min.
         let legMax = -Infinity;
         let legMin = Infinity;
         for (const point of payoff) {
@@ -791,13 +794,20 @@ export function OptionsCalculator({
           if (pl < legMin) legMin = pl;
         }
 
-        // P&L and theoretical value at target
+        // P&L at target. For covered calls this makes the stock gain visible
+        // beside the short-call loss while total position P/L remains combined.
         const pt = parseFloat(priceTarget);
-        const plAtTarget = (!isNaN(pt) && pt > 0) ? Math.round(legPLAtExpiry(leg, pt) * 100) / 100 : null;
+        const plAtTarget = (!isNaN(pt) && pt > 0)
+          ? Math.round((
+              isOption
+                ? legPLAtExpiry(leg, pt)
+                : (pt - leg.entryPrice) * (leg.positionType === "long" ? 1 : -1) * leg.quantity
+            ) * 100) / 100
+          : null;
 
         // Intrinsic value at target (value per share at expiration)
         let valueAtTarget: number | null = null;
-        if (!isNaN(pt) && pt > 0) {
+        if (isOption && !isNaN(pt) && pt > 0) {
           const intrinsic = leg.optionType === "call"
             ? Math.max(pt - leg.strikePrice, 0)
             : Math.max(leg.strikePrice - pt, 0);
@@ -812,10 +822,10 @@ export function OptionsCalculator({
           // Leg metadata for target simulation display
           quantity: leg.quantity,
           positionType: leg.positionType,
-          optionType: leg.optionType,
-          strikePrice: leg.strikePrice,
-          expirationDate: leg.expirationDate,
-          premium: leg.premium,
+          optionType: isOption ? leg.optionType : null,
+          strikePrice: isOption ? leg.strikePrice : null,
+          expirationDate: isOption ? leg.expirationDate : null,
+          premium: isOption ? leg.premium : null,
           valueAtTarget,
         };
       });
@@ -1489,14 +1499,20 @@ export function OptionsCalculator({
                           >
                             {leg.positionType === "long" ? "BUY" : "SELL"}
                           </span>
-                          <span className="font-semibold">
-                            {leg.optionType.toUpperCase()}
-                          </span>
-                          <span className="font-medium">${leg.strikePrice.toFixed(2)}</span>
-                          <span className="whitespace-nowrap text-muted-foreground">
-                            <span className="md:hidden">{shortLegDate(leg.expirationDate)}</span>
-                            <span className="hidden md:inline">{leg.expirationDate}</span>
-                          </span>
+                          {leg.optionType && leg.strikePrice !== null && leg.expirationDate ? (
+                            <>
+                              <span className="font-semibold">
+                                {leg.optionType.toUpperCase()}
+                              </span>
+                              <span className="font-medium">${leg.strikePrice.toFixed(2)}</span>
+                              <span className="whitespace-nowrap text-muted-foreground">
+                                <span className="md:hidden">{shortLegDate(leg.expirationDate)}</span>
+                                <span className="hidden md:inline">{leg.expirationDate}</span>
+                              </span>
+                            </>
+                          ) : (
+                            <span className="font-semibold">SHARES</span>
+                          )}
                           <span className="text-muted-foreground">@</span>
                           <span className="font-semibold">
                             ${leg.valueAtTarget !== null ? leg.valueAtTarget.toFixed(2) : "—"}

@@ -1,5 +1,15 @@
 import { Snaptrade } from "snaptrade-typescript-sdk";
 
+export type SnapTradeEnv = "test" | "prod";
+
+/**
+ * Which SnapTrade client this server is signing requests with.
+ * Persisted on snaptrade_users rows so we can detect cross-env mismatches.
+ */
+export function getSnapTradeEnv(): SnapTradeEnv {
+  return process.env.NODE_ENV === "production" ? "prod" : "test";
+}
+
 let cached: Snaptrade | null = null;
 
 /**

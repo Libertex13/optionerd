@@ -10,6 +10,9 @@ import {
   generateRepairCandidates,
   type RepairCandidate,
   type RepairFamily,
+  type RepairThesis,
+  type RepairThesisDirection,
+  type RepairThesisGoal,
   type TickerCampaign,
 } from "@/lib/portfolio/repair";
 import { buildPortfolioPositionUrl } from "@/lib/portfolio/share";
@@ -61,6 +64,69 @@ function dteFromExpiry(expIso: string, now = Date.now()): number {
   const ts = new Date(`${expIso}T16:00:00Z`).getTime();
   if (!Number.isFinite(ts)) return 0;
   return Math.max(0, Math.round((ts - now) / 86_400_000));
+}
+
+function isoDateDaysFromNow(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+function defaultThesisForPosition(position: PortfolioPosition): RepairThesis {
+  const direction: RepairThesisDirection =
+    position.greeks.delta > 10
+      ? "bullish"
+      : position.greeks.delta < -10
+      ? "bearish"
+      : "uncertain";
+  const targetMove =
+    direction === "bearish"
+      ? -0.08
+      : direction === "bullish"
+      ? 0.08
+      : 0;
+  const firstExpiry = position.legs
+    .map((leg) => leg.exp)
+    .sort()[0];
+
+  return {
+    direction,
+    targetPrice: position.px > 0 ? Math.round(position.px * (1 + targetMove) * 100) / 100 : null,
+    targetDate: firstExpiry ?? isoDateDaysFromNow(Math.max(14, position.dte || 30)),
+    confidence: "medium",
+    catalyst: "",
+    goal: direction === "uncertain" ? "reduce-risk" : "stay-in-thesis",
+    preserveUpside: direction !== "uncertain",
+  };
+}
+
+function activePositions(positions: PortfolioPosition[]): PortfolioPosition[] {
+  return positions.filter((pos) => pos.state !== "closed" && pos.state !== "watching");
+}
+
+function groupPositionsByTicker(positions: PortfolioPosition[]): Array<{
+  ticker: string;
+  positions: PortfolioPosition[];
+  openPnl: number;
+  nextDte: number | null;
+}> {
+  const byTicker = new Map<string, PortfolioPosition[]>();
+  for (const position of positions) {
+    const group = byTicker.get(position.ticker) ?? [];
+    group.push(position);
+    byTicker.set(position.ticker, group);
+  }
+  return Array.from(byTicker.entries())
+    .map(([ticker, group]) => {
+      const dtes = group.map((position) => position.dte).filter((dte) => dte >= 0);
+      return {
+        ticker,
+        positions: group.sort((a, b) => a.dte - b.dte || a.name.localeCompare(b.name)),
+        openPnl: group.reduce((sum, position) => sum + position.pnl, 0),
+        nextDte: dtes.length > 0 ? Math.min(...dtes) : null,
+      };
+    })
+    .sort((a, b) => a.ticker.localeCompare(b.ticker));
 }
 
 interface ExpiryBucket {
@@ -168,6 +234,7 @@ function buildPriceTargetTable(
     spot * 1.08,
     spot * 1.15,
   ];
+  if (candidate.thesisFit) targets.push(candidate.thesisFit.targetPrice);
   // Add candidate strikes if present
   for (const leg of candidate.draftLegs) {
     if (leg.exp === expiry) targets.push(leg.k);
@@ -188,7 +255,11 @@ function buildPriceTargetTable(
       after,
       delta: after - before,
       isNow: Math.abs(S - spot) < 0.01,
-      label: Math.abs(S - spot) < 0.01 ? "spot · now" : undefined,
+      label: Math.abs(S - spot) < 0.01
+        ? "spot · now"
+        : candidate.thesisFit && Math.abs(S - candidate.thesisFit.targetPrice) < 0.01
+        ? "thesis target"
+        : undefined,
     };
   });
 }
@@ -322,6 +393,505 @@ function KpiStrip({
           {money(recovery)}
         </div>
         <div className={css.kpiSub}>top {topFour.length} applied · ±5% stress</div>
+      </div>
+    </div>
+  );
+}
+
+function SalvagePanel({ summary }: { summary: TickerSalvageSummary }) {
+  const family = [
+    { label: "Calendar / roll", value: summary.rollSpotExpiryDelta },
+    { label: "Vertical", value: summary.verticalSpotExpiryDelta },
+    { label: "Harvest / reset", value: summary.harvestSpotExpiryDelta },
+  ];
+
+  return (
+    <div className={css.salvagePanel}>
+      <div className={css.salvageHead}>
+        <div>
+          <span className={css.num}>02</span>
+          <h2>{summary.ticker} salvageability</h2>
+          <span className={css.sub}>spot unchanged through expiry · ticker campaign</span>
+        </div>
+        <div className={css.salvageScore}>
+          <strong>{summary.salvageScore.toFixed(0)}</strong>
+          <span>/100</span>
+        </div>
+      </div>
+      <div className={css.salvageGrid}>
+        <div>
+          <span>Cut now</span>
+          <strong className={summary.currentOpenPnl >= 0 ? css.green : css.red}>
+            {money(summary.currentOpenPnl)}
+          </strong>
+        </div>
+        <div>
+          <span>Hold to expiry at spot</span>
+          <strong className={summary.holdToExpiryAtSpotPnl >= 0 ? css.green : css.red}>
+            {money(summary.holdToExpiryAtSpotPnl)}
+          </strong>
+        </div>
+        <div>
+          <span>Decay / expiry drag</span>
+          <strong className={summary.thetaDecayAtSpot >= 0 ? css.green : css.red}>
+            {money(summary.thetaDecayAtSpot)}
+          </strong>
+        </div>
+        <div>
+          <span>Best modeled repair</span>
+          <strong className={summary.bestRepairSpotExpiryDelta >= 0 ? css.green : css.red}>
+            {money(summary.bestRepairSpotExpiryDelta)}
+          </strong>
+        </div>
+      </div>
+      <div className={css.salvageFamilies}>
+        {family.map((item) => (
+          <div key={item.label}>
+            <span>{item.label}</span>
+            <strong className={(item.value ?? 0) >= 0 ? css.green : css.red}>
+              {item.value == null ? "n/a" : money(item.value)}
+            </strong>
+          </div>
+        ))}
+      </div>
+      {summary.bestRepairTitle && (
+        <div className={css.salvageNote}>
+          Best spot-expiry improvement currently comes from: <strong>{summary.bestRepairTitle}</strong>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// =========================================================================
+// THESIS ONBOARDING
+// =========================================================================
+function positionSummary(position: PortfolioPosition): string {
+  if (position.stockLeg && position.legs.length === 0) return `${position.ticker} shares`;
+  const leg = position.legs[0];
+  if (!leg) return position.name;
+  const suffix = leg.t === "call" ? "call" : "put";
+  const multi = position.legs.length > 1 ? ` · ${position.legs.length} legs` : "";
+  return `${leg.exp} ${formatStrike(leg.k)} ${suffix}${multi}`;
+}
+
+type RepairSetupStep = 0 | 1 | 2 | 3 | 4;
+interface SavedRepairPlan {
+  id: string;
+  ticker: string;
+  candidateId: string;
+  title: string;
+  thesis: RepairThesis;
+  savedAt: number;
+  targetPrice: number | null;
+  targetDate: string | null;
+  entryUnderlyingPrice: number;
+  entryOpenPnl: number;
+  targetPnlDelta: number | null;
+}
+
+interface TickerSalvageSummary {
+  ticker: string;
+  positionCount: number;
+  currentOpenPnl: number;
+  holdToExpiryAtSpotPnl: number;
+  thetaDecayAtSpot: number;
+  bestRepairSpotExpiryDelta: number;
+  bestRepairTitle: string | null;
+  verticalSpotExpiryDelta: number | null;
+  harvestSpotExpiryDelta: number | null;
+  rollSpotExpiryDelta: number | null;
+  salvageScore: number;
+}
+
+function buildTickerSalvageSummary(
+  ticker: string,
+  positions: PortfolioPosition[],
+  candidates: RepairCandidate[],
+): TickerSalvageSummary {
+  const tickerPositions = positions.filter((position) => position.ticker === ticker);
+  const byPosition = new Map(tickerPositions.map((position) => [position.id, position]));
+  const currentOpenPnl = tickerPositions.reduce((sum, position) => sum + position.pnl, 0);
+  const holdToExpiryAtSpotPnl = tickerPositions.reduce(
+    (sum, position) => sum + payoffAtExpiry(position.legs, position.px, position.stockLeg),
+    0,
+  );
+  const tickerCandidates = candidates.filter((candidate) => candidate.ticker === ticker);
+  const candidateRows = tickerCandidates.map((candidate) => {
+    const position = byPosition.get(candidate.positionId);
+    if (!position) return null;
+    const before = payoffAtExpiry(position.legs, position.px, position.stockLeg);
+    const after = payoffAtExpiry(candidate.draftLegs, position.px, position.stockLeg);
+    return {
+      candidate,
+      delta: after - before,
+    };
+  }).filter((row): row is { candidate: RepairCandidate; delta: number } => row != null);
+  const best = candidateRows.reduce(
+    (winner, row) => (winner == null || row.delta > winner.delta ? row : winner),
+    null as { candidate: RepairCandidate; delta: number } | null,
+  );
+  const bestByFamily = (family: RepairFamily) => {
+    const rows = candidateRows.filter((row) => row.candidate.family === family);
+    if (rows.length === 0) return null;
+    return Math.max(...rows.map((row) => row.delta));
+  };
+  const thetaDecayAtSpot = holdToExpiryAtSpotPnl - currentOpenPnl;
+  const salvageScore = Math.max(
+    0,
+    Math.min(100, 50 + (best?.delta ?? 0) / 50 + thetaDecayAtSpot / 100),
+  );
+
+  return {
+    ticker,
+    positionCount: tickerPositions.length,
+    currentOpenPnl,
+    holdToExpiryAtSpotPnl,
+    thetaDecayAtSpot,
+    bestRepairSpotExpiryDelta: best?.delta ?? 0,
+    bestRepairTitle: best?.candidate.title ?? null,
+    verticalSpotExpiryDelta: bestByFamily("verticalize"),
+    harvestSpotExpiryDelta: bestByFamily("harvest-reset"),
+    rollSpotExpiryDelta: bestByFamily("roll-short"),
+    salvageScore,
+  };
+}
+
+function TradeRepairSetup({
+  positions,
+  theses,
+  selectedTicker,
+  completedTickers,
+  step,
+  onSelectTicker,
+  onBackToList,
+  onStepChange,
+  onComplete,
+  onChange,
+  candidateCounts,
+}: {
+  positions: PortfolioPosition[];
+  theses: Record<string, RepairThesis>;
+  selectedTicker: string | null;
+  completedTickers: Set<string>;
+  step: RepairSetupStep;
+  onSelectTicker: (ticker: string) => void;
+  onBackToList: () => void;
+  onStepChange: (step: RepairSetupStep) => void;
+  onComplete: (ticker: string) => void;
+  onChange: (ticker: string, thesis: RepairThesis) => void;
+  candidateCounts: Record<string, number>;
+}) {
+  const open = activePositions(positions);
+  if (open.length === 0) return null;
+  const groups = groupPositionsByTicker(open);
+  const selectedGroup = selectedTicker
+    ? groups.find((group) => group.ticker === selectedTicker) ?? null
+    : null;
+  const selected = selectedGroup?.positions[0] ?? null;
+  if (!selectedGroup || !selected) {
+    return (
+      <div className={css.thesisLab}>
+        <div className={css.thesisHead}>
+          <div>
+            <span className={css.num}>01</span>
+            <h2>Choose a trade</h2>
+            <span className={css.sub}>repairs are generated after the setup steps</span>
+          </div>
+          <div className={css.thesisMeta}>
+            {open.length} open trade{open.length === 1 ? "" : "s"}
+          </div>
+        </div>
+        <div className={css.tickerGroups}>
+          {groups.map((group) => {
+            const groupCount = candidateCounts[group.ticker] ?? 0;
+            const isComplete = completedTickers.has(group.ticker);
+            return (
+              <section key={group.ticker} className={css.tickerGroup}>
+                <div className={css.tickerGroupHead}>
+                  <div>
+                    <strong>{group.ticker}</strong>
+                    <span>
+                      {group.positions.length} trade{group.positions.length === 1 ? "" : "s"}
+                      {group.nextDte != null ? ` · next ${group.nextDte} DTE` : ""}
+                    </span>
+                  </div>
+                  <div className={group.openPnl >= 0 ? css.green : css.red}>
+                    {money(group.openPnl)}
+                    <small>{groupCount} modeled repair{groupCount === 1 ? "" : "s"}</small>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={css.tickerRepairButton}
+                  onClick={() => onSelectTicker(group.ticker)}
+                >
+                  {isComplete ? "Review ticker repairs" : "Set up ticker repair"}
+                </button>
+                <div className={css.tradeStartList}>
+                  {group.positions.map((position) => {
+                    return (
+                      <div
+                        key={position.id}
+                        className={css.tradeStart}
+                      >
+                        <span>
+                          <strong>{position.name}</strong>
+                          <em>{positionSummary(position)}</em>
+                          <small>
+                            {position.legs.length > 1
+                              ? `${position.legs.length} legs kept together`
+                              : "single-leg trade"}
+                          </small>
+                        </span>
+                        <span className={position.pnl >= 0 ? css.green : css.red}>
+                          {money(position.pnl)}
+                        </span>
+                        <i>{position.dte} DTE · included in ticker repair</i>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
+  const thesis = theses[selectedGroup.ticker] ?? defaultThesisForPosition(selected);
+  const update = (patch: Partial<RepairThesis>) => {
+    onChange(selectedGroup.ticker, { ...thesis, ...patch });
+  };
+  const stepLabels = ["Direction", "Price target", "Time horizon", "Repair goal", "Review"] as const;
+  const canNext =
+    step === 0 ? thesis.direction !== "uncertain" || thesis.goal === "reduce-risk"
+    : step === 1 ? thesis.targetPrice != null && thesis.targetPrice > 0
+    : step === 2 ? Boolean(thesis.targetDate)
+    : true;
+  const goNext = () => {
+    if (step < 4) onStepChange((step + 1) as RepairSetupStep);
+    else onComplete(selectedGroup.ticker);
+  };
+  const goBack = () => {
+    if (step > 0) onStepChange((step - 1) as RepairSetupStep);
+    else onBackToList();
+  };
+
+  const directionOptions: { value: RepairThesisDirection; label: string }[] = [
+    { value: "bullish", label: "Up" },
+    { value: "bearish", label: "Down" },
+    { value: "neutral", label: "Range" },
+    { value: "uncertain", label: "Unsure" },
+  ];
+  const goalOptions: { value: RepairThesisGoal; label: string }[] = [
+    { value: "stay-in-thesis", label: "Stay" },
+    { value: "reduce-risk", label: "Risk down" },
+    { value: "buy-time", label: "Buy time" },
+    { value: "harvest", label: "Harvest" },
+    { value: "exit-reset", label: "Reset" },
+  ];
+
+  return (
+    <div className={css.thesisLab}>
+      <div className={css.thesisHead}>
+        <div>
+          <span className={css.num}>01</span>
+          <h2>Repair setup</h2>
+          <span className={css.sub}>{selectedGroup.ticker} · {stepLabels[step]}</span>
+        </div>
+        <div className={css.thesisMeta}>
+          step {step + 1} of 5
+        </div>
+      </div>
+      <div className={css.repairStepper}>
+        <div className={css.setupPanel}>
+          <div className={css.setupTop}>
+            <div>
+              <div className={css.thesisTicker}>{selectedGroup.ticker}</div>
+              <div className={css.thesisName}>
+                {selectedGroup.positions.length} trade{selectedGroup.positions.length === 1 ? "" : "s"} · repaired as one ticker campaign
+              </div>
+            </div>
+            <div className={`${css.thesisPnl} ${selectedGroup.openPnl >= 0 ? css.green : css.red}`.trim()}>
+              {money(selectedGroup.openPnl)}
+            </div>
+          </div>
+
+          <div className={css.stepTrack}>
+            {stepLabels.map((label, index) => (
+              <button
+                key={label}
+                type="button"
+                className={`${index === step ? css.activeStep : ""} ${index < step ? css.doneStep : ""}`.trim()}
+                onClick={() => onStepChange(index as RepairSetupStep)}
+              >
+                <span>{index + 1}</span>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {step === 0 && (
+          <div className={css.setupStep}>
+            <span className={css.stepBadge}>1</span>
+            <div className={css.thesisField}>
+              <label>Price direction?</label>
+              <div className={css.choiceRow}>
+                {directionOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={thesis.direction === option.value ? css.choiceActive : ""}
+                    onClick={() => update({ direction: option.value })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+          )}
+
+          {step === 1 && (
+          <div className={css.setupStep}>
+            <span className={css.stepBadge}>2</span>
+            <div className={css.thesisInputsSingle}>
+              <label>
+                Target price
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={thesis.targetPrice ?? ""}
+                  onChange={(event) => update({
+                    targetPrice: event.target.value === "" ? null : Number(event.target.value),
+                  })}
+                />
+              </label>
+            </div>
+          </div>
+          )}
+
+          {step === 2 && (
+          <div className={css.setupStep}>
+            <span className={css.stepBadge}>3</span>
+            <div className={css.thesisInputsSingle}>
+              <label>
+                Time horizon
+                <input
+                  type="date"
+                  value={thesis.targetDate ?? ""}
+                  onChange={(event) => update({ targetDate: event.target.value || null })}
+                />
+              </label>
+            </div>
+          </div>
+          )}
+
+          {step === 3 && (
+          <>
+          <div className={css.setupStep}>
+            <span className={css.stepBadge}>4</span>
+            <div className={css.thesisField}>
+              <label>What should the repair optimize for?</label>
+              <div className={css.choiceRow}>
+                {goalOptions.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={thesis.goal === option.value ? css.choiceActive : ""}
+                    onClick={() => update({ goal: option.value })}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className={css.setupStep}>
+            <span className={css.stepBadge}>5</span>
+            <div className={css.thesisInputs}>
+              <label>
+                Catalyst
+                <input
+                  type="text"
+                  value={thesis.catalyst}
+                  placeholder="earnings, FDA, CPI..."
+                  onChange={(event) => update({ catalyst: event.target.value })}
+                />
+              </label>
+              <label>
+                Confidence
+                <select
+                  value={thesis.confidence}
+                  onChange={(event) => update({
+                    confidence: event.target.value as RepairThesis["confidence"],
+                  })}
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <label className={css.toggleLine}>
+            <input
+              type="checkbox"
+              checked={thesis.preserveUpside}
+              onChange={(event) => update({ preserveUpside: event.target.checked })}
+            />
+            Preserve directional payout
+          </label>
+          </>
+          )}
+
+          {step === 4 && (
+            <div className={css.reviewBox}>
+              <div>
+                <span>Direction</span>
+                <strong>{thesis.direction}</strong>
+              </div>
+              <div>
+                <span>Target</span>
+                <strong>{thesis.targetPrice ? `$${formatStrike(thesis.targetPrice)}` : "not set"}</strong>
+              </div>
+              <div>
+                <span>Horizon</span>
+                <strong>{thesis.targetDate ?? "not set"}</strong>
+              </div>
+              <div>
+                <span>Goal</span>
+                <strong>{thesis.goal}</strong>
+              </div>
+              <div>
+                <span>Confidence</span>
+                <strong>{thesis.confidence}</strong>
+              </div>
+              <div>
+                <span>Candidate model</span>
+                <strong>{candidateCounts[selectedGroup.ticker] ?? 0} suggestions</strong>
+              </div>
+            </div>
+          )}
+
+          <div className={css.stepActions}>
+            <button type="button" className={css.btn} onClick={goBack}>
+              {step === 0 ? "Back to trades" : "Back"}
+            </button>
+            <button
+              type="button"
+              className={`${css.btn} ${css.btnPrimary}`}
+              disabled={!canNext}
+              onClick={goNext}
+            >
+              {step === 4 ? "Generate suggestions" : "Next"}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -607,6 +1177,7 @@ function CandidateCard({
   const stressMag = Math.abs(candidate.stressPnlDelta);
   const total = nowMag + stressMag || 1;
   const nowFlex = Math.max(0.18, Math.min(0.6, nowMag / total));
+  const headlineValue = candidate.thesisFit?.targetPnlDelta ?? candidate.netDebitCredit;
 
   return (
     <button
@@ -620,11 +1191,29 @@ function CandidateCard({
         <span className={css.oppFam}>{familyLabel(candidate.family)}</span>
       </div>
       <div className={css.oppCredit}>
-        <span className="k">{candidate.netDebitCredit >= 0 ? "net credit" : "net debit"}</span>
-        <span className={`v ${candidate.netDebitCredit >= 0 ? "green" : "red"}`}>
-          {money(candidate.netDebitCredit)}
+        <span className="k">
+          {candidate.thesisFit ? "target-date effect" : candidate.netDebitCredit >= 0 ? "net credit" : "net debit"}
+        </span>
+        <span className={`v ${headlineValue >= 0 ? "green" : "red"}`}>
+          {money(headlineValue)}
         </span>
       </div>
+      {candidate.thesisFit && (
+        <div className={`${css.thesisFit} ${css[candidate.thesisFit.verdict]}`.trim()}>
+          <span>
+            {candidate.thesisFit.verdict === "aligned"
+              ? "fits thesis"
+              : candidate.thesisFit.verdict === "mixed"
+              ? "mixed thesis fit"
+              : "caps thesis"}
+          </span>
+          <strong>
+            {candidate.thesisFit.capturePct == null
+              ? "n/a"
+              : `${Math.round(candidate.thesisFit.capturePct * 100)}% capture`}
+          </strong>
+        </div>
+      )}
       <div className={css.oppStress}>
         <div className={css.microLabel}>{stressLabel}</div>
         <div className={css.stressBar}>
@@ -775,12 +1364,16 @@ function DetailView({
   position,
   alternates,
   onSelectAlternate,
+  onSaveRepair,
+  isSaved,
   detailRef,
 }: {
   candidate: RepairCandidate;
   position: PortfolioPosition;
   alternates: RepairCandidate[];
   onSelectAlternate: (c: RepairCandidate) => void;
+  onSaveRepair: (candidate: RepairCandidate, position: PortfolioPosition) => void;
+  isSaved: boolean;
   detailRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const expiry = pickPayoffExpiry(position, candidate);
@@ -827,6 +1420,7 @@ function DetailView({
       currentPnlDelta: candidate.currentPnlDelta,
       score: candidate.score,
       warnings: candidate.warnings,
+      thesisFit: candidate.thesisFit,
     }),
     [candidate],
   );
@@ -860,6 +1454,17 @@ function DetailView({
             <span className={`${css.pill} ${css.pillBlue}`}>
               expiry {expiry} · {expDte} DTE
             </span>
+            {candidate.thesisFit && (
+              <span className={`${css.pill} ${
+                candidate.thesisFit.verdict === "conflicts"
+                  ? css.pillRed
+                  : candidate.thesisFit.verdict === "mixed"
+                  ? css.pillAmber
+                  : css.pillGreen
+              }`.trim()}>
+                target {money(candidate.thesisFit.targetPnlDelta)}
+              </span>
+            )}
           </div>
         </div>
         <div className={css.creditBlock}>
@@ -935,6 +1540,30 @@ function DetailView({
             <PayoffChart position={position} candidate={candidate} />
           </div>
 
+          {candidate.thesisFit && (
+            <div className={`${css.targetBrief} ${css[candidate.thesisFit.verdict]}`.trim()}>
+              <div>
+                <span className={css.microLabel}>Thesis target</span>
+                <strong>
+                  ${formatStrike(candidate.thesisFit.targetPrice)}
+                  {candidate.thesisFit.targetDate ? ` by ${candidate.thesisFit.targetDate}` : ""}
+                </strong>
+              </div>
+              <div>
+                <span>Before</span>
+                <strong>{money(candidate.thesisFit.beforeTargetPnl)}</strong>
+              </div>
+              <div>
+                <span>After</span>
+                <strong>{money(candidate.thesisFit.afterTargetPnl)}</strong>
+              </div>
+              <div>
+                <span>Change</span>
+                <strong>{money(candidate.thesisFit.targetPnlDelta)}</strong>
+              </div>
+            </div>
+          )}
+
           {/* P/L by price target */}
           <h3 style={{ fontSize: 14, margin: "20px 0 10px", fontWeight: 700 }}>
             P/L by price target at expiry
@@ -994,6 +1623,13 @@ function DetailView({
               }}
             >
               Apply to calculator →
+            </button>
+            <button
+              className={css.btn}
+              disabled={isSaved}
+              onClick={() => onSaveRepair(candidate, position)}
+            >
+              {isSaved ? "Saved for tracking" : "Save repair plan"}
             </button>
             <button
               className={css.btn}
@@ -1115,48 +1751,75 @@ export function RepairLab({
   const [budgetFilter, setBudgetFilter] = useState<"all" | "credit">("all");
   const [sortMode, setSortMode] = useState<"score" | "credit" | "stress">("score");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedTicker, setSelectedTicker] = useState<string | null>(null);
+  const [setupStep, setSetupStep] = useState<RepairSetupStep>(0);
+  const [completedTickers, setCompletedTickers] = useState<Set<string>>(() => new Set());
+  const [savedRepairPlans, setSavedRepairPlans] = useState<SavedRepairPlan[]>([]);
+  const [thesisOverrides, setThesisOverrides] = useState<Record<string, RepairThesis>>({});
   const detailRef = useRef<HTMLDivElement | null>(null);
+
+  const theses = useMemo(() => {
+    const entries = groupPositionsByTicker(activePositions(positions)).map((group) => [
+      group.ticker,
+      thesisOverrides[group.ticker] ?? defaultThesisForPosition(group.positions[0]),
+    ] as const);
+    return Object.fromEntries(entries);
+  }, [positions, thesisOverrides]);
 
   const campaigns = useMemo(() => buildTickerCampaigns(positions), [positions]);
   const allCandidates = useMemo(
-    () => generateRepairCandidates(positions, chains),
-    [positions, chains],
+    () => generateRepairCandidates(positions, chains, theses),
+    [positions, chains, theses],
   );
+  const candidateCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const candidate of allCandidates) {
+      counts[candidate.ticker] = (counts[candidate.ticker] ?? 0) + 1;
+    }
+    return counts;
+  }, [allCandidates]);
+  const openPositions = activePositions(positions);
+  const activeTicker = selectedTicker && openPositions.some((position) => position.ticker === selectedTicker)
+    ? selectedTicker
+    : null;
+  const setupComplete = activeTicker ? completedTickers.has(activeTicker) : false;
 
   const visibleCandidates = useMemo(() => {
+    if (!activeTicker || !setupComplete) return [];
     let list = allCandidates.slice();
-    if (tickerFilter !== "all") list = list.filter((c) => c.ticker === tickerFilter);
+    list = list.filter((c) => c.ticker === activeTicker);
     if (familyFilter !== "all") list = list.filter((c) => c.family === familyFilter);
     if (budgetFilter === "credit") list = list.filter((c) => c.netDebitCredit >= 0);
     if (sortMode === "credit") list.sort((a, b) => b.netDebitCredit - a.netDebitCredit);
     else if (sortMode === "stress") list.sort((a, b) => b.stressPnlDelta - a.stressPnlDelta);
     else list.sort((a, b) => b.score - a.score);
     return list;
-  }, [allCandidates, tickerFilter, familyFilter, budgetFilter, sortMode]);
+  }, [activeTicker, allCandidates, budgetFilter, familyFilter, setupComplete, sortMode]);
 
   const campaignRows = useMemo(
     () => buildCampaignRows(campaigns, allCandidates),
     [campaigns, allCandidates],
   );
-  const tickerOptions = useMemo(
-    () => Array.from(new Set(allCandidates.map((c) => c.ticker))).sort(),
-    [allCandidates],
-  );
-
   const selected = useMemo(
     () =>
       visibleCandidates.find((c) => c.id === selectedId) ??
-      allCandidates.find((c) => c.id === selectedId) ??
+      allCandidates.find((c) => c.id === selectedId && c.ticker === activeTicker) ??
       visibleCandidates[0] ??
       null,
-    [allCandidates, visibleCandidates, selectedId],
+    [activeTicker, allCandidates, visibleCandidates, selectedId],
   );
   const selectedPosition = selected
     ? positions.find((p) => p.id === selected.positionId) ?? null
     : null;
   const alternates = selected
-    ? allCandidates.filter((c) => c.ticker === selected.ticker && c.id !== selected.id)
+    ? visibleCandidates.filter((c) => c.id !== selected.id)
     : [];
+  const salvageSummary = useMemo(
+    () => activeTicker
+      ? buildTickerSalvageSummary(activeTicker, positions, allCandidates)
+      : null,
+    [activeTicker, allCandidates, positions],
+  );
 
   // Refresh-age tick
   const [now, setNow] = useState(() => Date.now());
@@ -1179,6 +1842,30 @@ export function RepairLab({
   };
   const handleSelectTicker = (ticker: string) => {
     setTickerFilter((prev) => (prev === ticker ? "all" : ticker));
+    setSelectedTicker(ticker);
+    setSelectedId(null);
+  };
+  const handleSaveRepair = (candidate: RepairCandidate, position: PortfolioPosition) => {
+    const thesis = theses[position.ticker] ?? defaultThesisForPosition(position);
+    setSavedRepairPlans((current) => {
+      if (current.some((plan) => plan.candidateId === candidate.id)) return current;
+      return [
+        {
+          id: `local:${Date.now()}:${candidate.id}`,
+          ticker: position.ticker,
+          candidateId: candidate.id,
+          title: candidate.title,
+          thesis,
+          savedAt: Date.now(),
+          targetPrice: thesis.targetPrice,
+          targetDate: thesis.targetDate,
+          entryUnderlyingPrice: position.px,
+          entryOpenPnl: position.pnl,
+          targetPnlDelta: candidate.thesisFit?.targetPnlDelta ?? null,
+        },
+        ...current,
+      ];
+    });
   };
 
   if (positions.length === 0) {
@@ -1194,9 +1881,41 @@ export function RepairLab({
 
   return (
     <div className={css.root}>
+      <TradeRepairSetup
+        positions={positions}
+        theses={theses}
+        selectedTicker={activeTicker}
+        completedTickers={completedTickers}
+        step={setupStep}
+        candidateCounts={candidateCounts}
+        onSelectTicker={(ticker) => {
+          setSelectedTicker(ticker);
+          setSelectedId(null);
+          setSetupStep(0);
+        }}
+        onBackToList={() => {
+          setSelectedTicker(null);
+          setSelectedId(null);
+          setSetupStep(0);
+        }}
+        onStepChange={setSetupStep}
+        onComplete={(ticker) => {
+          setCompletedTickers((current) => new Set(current).add(ticker));
+          setSelectedId(null);
+        }}
+        onChange={(ticker, thesis) => setThesisOverrides((current) => ({
+          ...current,
+          [ticker]: thesis,
+        }))}
+      />
+
+      {activeTicker && setupComplete && (
+      <>
+      {salvageSummary && <SalvagePanel summary={salvageSummary} />}
+
       <HeroBand
         campaigns={campaigns}
-        candidates={allCandidates}
+        candidates={visibleCandidates}
         refreshedSecondsAgo={refreshedAgo}
         totalLive={liveCount}
         totalPositions={positions.length}
@@ -1218,10 +1937,10 @@ export function RepairLab({
 
       {/* Repair candidates */}
       <div className={css.sectionHead}>
-        <span className={css.num}>02</span>
-        <h2>Repair candidates</h2>
+        <span className={css.num}>03</span>
+        <h2>Repair suggestions</h2>
         <span className={css.sub}>
-          {allCandidates.length} deterministic · sorted by {sortMode}
+          {visibleCandidates.length} for {activeTicker} · sorted by {sortMode}
         </span>
         <span className={css.right}>
           <div className={css.seg}>
@@ -1262,25 +1981,7 @@ export function RepairLab({
       </div>
 
       <div className={css.oppControls}>
-        <span className={css.microLabel}>Filter:</span>
-        <div className={css.seg}>
-          <button
-            className={tickerFilter === "all" ? css.segActive : ""}
-            onClick={() => setTickerFilter("all")}
-          >
-            Any ticker
-          </button>
-          {tickerOptions.map((t) => (
-            <button
-              key={t}
-              className={tickerFilter === t ? css.segActive : ""}
-              onClick={() => setTickerFilter(t)}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
-        <span className={css.microLabel} style={{ marginLeft: "auto" }}>
+        <span className={css.microLabel}>
           Family:
         </span>
         <div className={css.seg}>
@@ -1313,8 +2014,8 @@ export function RepairLab({
 
       {visibleCandidates.length === 0 ? (
         <div className={css.empty}>
-          No repair candidates match the current filters. Try widening the
-          ticker, family, or budget filter.
+          No repair suggestions match the selected trade and filters. Try a different
+          repair family or allow debit ideas.
         </div>
       ) : (
         <div className={css.oppGrid}>
@@ -1341,8 +2042,44 @@ export function RepairLab({
           position={selectedPosition}
           alternates={alternates}
           onSelectAlternate={(c) => handleSelectCandidate(c.id)}
+          onSaveRepair={handleSaveRepair}
+          isSaved={savedRepairPlans.some((plan) => plan.candidateId === selected.id)}
           detailRef={detailRef}
         />
+      )}
+      </>
+      )}
+
+      {savedRepairPlans.length > 0 && (
+        <div className={css.savedPlans}>
+          <div className={css.sectionHead}>
+            <span className={css.num}>04</span>
+            <h2>Saved repair tracking</h2>
+            <span className={css.sub}>local session preview · database table added</span>
+          </div>
+          <div className={css.savedPlanGrid}>
+            {savedRepairPlans.map((plan) => (
+              <div key={plan.id} className={css.savedPlan}>
+                <div>
+                  <strong>{plan.ticker}</strong>
+                  <span>{plan.title}</span>
+                </div>
+                <div>
+                  <small>target</small>
+                  <b>{plan.targetPrice ? `$${formatStrike(plan.targetPrice)}` : "n/a"}</b>
+                </div>
+                <div>
+                  <small>horizon</small>
+                  <b>{plan.targetDate ?? "n/a"}</b>
+                </div>
+                <div>
+                  <small>tracked from</small>
+                  <b>{money(plan.entryOpenPnl)}</b>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
     </div>
   );

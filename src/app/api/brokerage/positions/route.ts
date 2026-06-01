@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isNerdPlan } from "@/lib/billing/plan";
-import { getSnapTrade } from "@/lib/snaptrade/client";
+import { getSnapTrade, getSnapTradeEnv } from "@/lib/snaptrade/client";
 import { normalizeSnapTradePositions } from "@/lib/snaptrade/positions";
 
 /**
@@ -30,13 +30,24 @@ export async function GET() {
     const admin = createAdminClient();
     const { data: snaptradeUser } = await admin
       .from("snaptrade_users")
-      .select("snaptrade_user_id, user_secret")
+      .select("snaptrade_user_id, user_secret, client_env")
       .eq("user_id", user.id)
       .single();
 
     if (!snaptradeUser) {
       return NextResponse.json(
         { error: "No SnapTrade broker connection found" },
+        { status: 409 },
+      );
+    }
+
+    if (snaptradeUser.client_env !== getSnapTradeEnv()) {
+      return NextResponse.json(
+        {
+          error:
+            "Broker connection was registered against a different environment. Reconnect to refresh.",
+          reconnectRequired: true,
+        },
         { status: 409 },
       );
     }

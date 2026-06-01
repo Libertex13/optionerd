@@ -3,6 +3,7 @@ import type {
   ScenarioConfig,
   ScenarioLeg,
   ScenarioLegPrice,
+  ScenarioStockLeg,
 } from "./types";
 
 export function sideSign(side: "long" | "short"): 1 | -1 {
@@ -79,6 +80,66 @@ export function entryValue(
   return v;
 }
 
+export function stockEntryValue(stockLeg: ScenarioStockLeg | undefined): number {
+  if (!stockLeg) return 0;
+  return sideSign(stockLeg.side) * stockLeg.qty * stockLeg.entryPrice;
+}
+
+export function stockValueAt(
+  stockLeg: ScenarioStockLeg | undefined,
+  underlying: ScenarioCandle[],
+  date: string,
+): number | null {
+  if (!stockLeg) return 0;
+  const candle = candleAtOrBefore(underlying, date);
+  if (!candle) return null;
+  return sideSign(stockLeg.side) * stockLeg.qty * candle.close;
+}
+
+export function stockProfitLossAt(
+  stockLeg: ScenarioStockLeg | undefined,
+  underlying: ScenarioCandle[],
+  date: string,
+): number | null {
+  if (!stockLeg) return 0;
+  const candle = candleAtOrBefore(underlying, date);
+  if (!candle) return null;
+  return (candle.close - stockLeg.entryPrice) * sideSign(stockLeg.side) * stockLeg.qty;
+}
+
+export function combinedEntryValue(
+  config: ScenarioConfig,
+  legPrices: ScenarioLegPrice[][],
+): number | null {
+  const optionsEntry = entryValue(config.legs, legPrices);
+  if (optionsEntry == null) return null;
+  return optionsEntry + stockEntryValue(config.stockLeg);
+}
+
+export function combinedPositionValueAt(
+  config: ScenarioConfig,
+  underlying: ScenarioCandle[],
+  legPrices: ScenarioLegPrice[][],
+  date: string,
+): number | null {
+  const optionsValue = positionValueAt(config.legs, legPrices, date);
+  const sharesValue = stockValueAt(config.stockLeg, underlying, date);
+  if (optionsValue == null || sharesValue == null) return null;
+  return optionsValue + sharesValue;
+}
+
+export function combinedProfitLossAt(
+  config: ScenarioConfig,
+  underlying: ScenarioCandle[],
+  legPrices: ScenarioLegPrice[][],
+  date: string,
+): number | null {
+  const currentValue = combinedPositionValueAt(config, underlying, legPrices, date);
+  const entry = combinedEntryValue(config, legPrices);
+  if (currentValue == null || entry == null) return null;
+  return currentValue - entry;
+}
+
 export function intrinsicValue(leg: ScenarioLeg, spot: number): number {
   return leg.type === "call"
     ? Math.max(0, spot - leg.strike)
@@ -110,7 +171,8 @@ export function verticalDebitBreakEven(
     : longLeg.strike - debit;
 }
 
-export type LegSnapshot = {
+export type OptionLegSnapshot = {
+  kind: "option";
   leg: ScenarioLeg;
   label: string;
   entry: number;
@@ -119,6 +181,19 @@ export type LegSnapshot = {
   extrinsic: number;
   pl: number;
 };
+
+export type StockLegSnapshot = {
+  kind: "stock";
+  leg: ScenarioStockLeg;
+  label: string;
+  entry: number;
+  mark: number;
+  intrinsic: 0;
+  extrinsic: 0;
+  pl: number;
+};
+
+export type LegSnapshot = OptionLegSnapshot | StockLegSnapshot;
 
 export type MomentSnapshot = {
   date: string;
@@ -143,7 +218,7 @@ export function computeSnapshot(
 ): MomentSnapshot {
   const candle = candleAtOrBefore(underlying, date);
   const entries = legEntryPrices(config.legs, legPrices);
-  const entryV = entryValue(config.legs, legPrices);
+  const entryV = combinedEntryValue(config, legPrices);
 
   const legs: LegSnapshot[] = config.legs.map((leg, i) => {
     const entry = entries[i] ?? 0;
@@ -153,10 +228,26 @@ export function computeSnapshot(
     const pl =
       sideSign(leg.side) * (leg.qty ?? 1) * (mark - entry) * 100;
     const label = `${leg.strike}${leg.type === "call" ? "C" : "P"}`;
-    return { leg, label, entry, mark, intrinsic: intr, extrinsic: ext, pl };
+    return { kind: "option", leg, label, entry, mark, intrinsic: intr, extrinsic: ext, pl };
   });
 
-  const posVal = positionValueAt(config.legs, legPrices, date);
+  if (config.stockLeg && candle) {
+    legs.unshift({
+      kind: "stock",
+      leg: config.stockLeg,
+      label: "SHARES",
+      entry: config.stockLeg.entryPrice,
+      mark: candle.close,
+      intrinsic: 0,
+      extrinsic: 0,
+      pl:
+        (candle.close - config.stockLeg.entryPrice) *
+        sideSign(config.stockLeg.side) *
+        config.stockLeg.qty,
+    });
+  }
+
+  const posVal = combinedPositionValueAt(config, underlying, legPrices, date);
   const pnl = posVal != null && entryV != null ? posVal - entryV : null;
   const pnlPct =
     pnl != null && entryV != null && entryV !== 0

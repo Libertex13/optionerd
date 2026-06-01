@@ -131,7 +131,7 @@ Long puts are a leveraged, defined-risk bearish bet — or a hedge. Best initiat
       "Calculate covered call profit and loss with our free calculator. Visualize payoff diagrams, premium income, and break-even points for covered call strategies.",
     h1: "Covered Call Option Calculator",
     description:
-      "A covered call involves owning 100 shares of stock and selling a call option against them. You collect premium income while capping your upside at the strike price. It's one of the most popular options strategies for generating income.",
+      "A covered call is two legs: buy or own 100 shares of stock, then sell a call option against those shares. You collect premium income while capping your upside at the strike price. It's one of the most popular options strategies for generating income.",
     sentiment: "neutral",
     defaultOptionType: "call",
     defaultPositionType: "short",
@@ -154,14 +154,21 @@ Long puts are a leveraged, defined-risk bearish bet — or a hedge. Best initiat
     educationalContent: `
 ## How a Covered Call Works
 
-Own 100 shares and simultaneously sell one call option against them. The short call obligates you to sell your shares at the strike if the buyer exercises. In exchange, you collect the call's premium upfront. This is also called a "buy-write" when initiated simultaneously.
+Build the covered call as two legs:
+
+1. Buy or own 100 shares of stock.
+2. Sell one call option against those shares.
+
+The short call obligates you to sell your shares at the strike if the buyer exercises. In exchange, you collect the call's premium upfront. This is also called a "buy-write" when the stock purchase and call sale are opened together.
 
 ### Example
-You own 100 shares of AAPL at $195 and sell the $205 call for $3.00 per share ($300 total).
+You buy/own 100 shares of AAPL at $195 and sell the $205 call for $3.00 per share ($300 total).
 
 - **AAPL at $210 at expiration**: Shares called away at $205. P&L = ($205 − $195 + $3) × 100 = **$1,300**. You miss the $5 of upside above $205.
 - **AAPL at $195 at expiration**: Call expires worthless. Keep the shares + **$300** premium.
 - **AAPL at $185 at expiration**: Shares lose $10, offset partially by the $3 credit. Net = **−$700** (vs −$1,000 unhedged).
+
+Above the strike, the short call loses money by itself, but the stock gains dollar-for-dollar until the shares are called away at the strike. The combined covered-call P&L is capped, not unlimitedly negative.
 
 ### Strike Selection
 - **ATM calls**: richest premium, highest theta, tightest upside cap. Use when you're outright neutral.

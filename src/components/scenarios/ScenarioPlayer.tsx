@@ -4,11 +4,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ScenarioData } from "@/lib/scenarios/types";
 import {
   candleAtOrBefore,
+  combinedEntryValue as computeEntryValue,
+  combinedProfitLossAt,
   computeSnapshot,
-  entryValue as computeEntryValue,
   fmtDateShort,
   fmtPL,
-  positionValueAt,
   verticalDebitBreakEven,
 } from "@/lib/scenarios/math";
 import { OverviewChart } from "./OverviewChart";
@@ -104,8 +104,8 @@ function ScenarioShell({
   );
 
   const entryV = useMemo(
-    () => computeEntryValue(config.legs, legPrices),
-    [config.legs, legPrices],
+    () => computeEntryValue(config, legPrices),
+    [config, legPrices],
   );
 
   /** Close on (or just after) the entry date — anchors the "Δ from entry" hint. */
@@ -115,16 +115,15 @@ function ScenarioShell({
     return match?.close ?? null;
   }, [underlying, config.decisions, config.from]);
 
-  /** P/L series across the scenario window — legs only have data here. */
+  /** P/L series across the scenario window, including stock legs when present. */
   const pnlSeries = useMemo(() => {
     return underlying
       .filter((c) => c.date >= config.from && c.date <= config.to)
       .map((c) => {
-        const v = positionValueAt(config.legs, legPrices, c.date);
-        const pnl = v != null && entryV != null ? v - entryV : 0;
+        const pnl = combinedProfitLossAt(config, underlying, legPrices, c.date) ?? 0;
         return { date: c.date, pnl };
       });
-  }, [underlying, config.legs, config.from, config.to, legPrices, entryV]);
+  }, [underlying, config, legPrices]);
 
   const snapshots = useMemo(
     () =>
@@ -183,6 +182,11 @@ function ScenarioShell({
               {leg.type === "call" ? "C" : "P"} · {leg.expiry}
             </span>
           ))}
+          {config.stockLeg ? (
+            <span className="px-2 py-1 rounded border text-green-500 border-green-500/30">
+              {config.stockLeg.side === "long" ? "L" : "S"} {config.stockLeg.qty} shares
+            </span>
+          ) : null}
           <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border">
             <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
             Real fills

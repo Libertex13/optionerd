@@ -15,6 +15,7 @@ export const coveredCallScenarios: ScenarioConfig[] = [
     legs: [
       { side: "short", type: "call", strike: 280, expiry: "2024-11-22", qty: 1 },
     ],
+    stockLeg: { side: "long", qty: 100, entryPrice: 262 },
     decisions: [
       {
         date: "2024-10-28",
@@ -43,7 +44,7 @@ export const coveredCallScenarios: ScenarioConfig[] = [
           v: "Roll up and out to recapture upside (costly, guaranteed debit), or accept the cap and let the original trade play out.",
         },
         oneLine:
-          "The strike is already in play. Every dollar higher now costs the position 1:1.",
+          "The strike is already in play. From here, stock gains mostly offset short-call losses.",
       },
       {
         date: "2024-11-15",
@@ -53,9 +54,9 @@ export const coveredCallScenarios: ScenarioConfig[] = [
         summary: "Stock at ~$320, short $280 call deep ITM at ~$45",
         pivotal: false,
         narrative:
-          "TSLA keeps going. By mid-November the stock is in the $320s. The short $280 call is ~$45 — every dollar higher in the stock is now a dollar of mark-to-market loss on the option side that the stock is no longer compensating for (above the strike, stock and short call move 1:1 against each other by design). The covered-call position is frozen at its cap: max P/L = $288.90 − $262 cost basis = $26.90 per share, or $2,690 per contract. Everything above $288.90 is foregone.",
+          "TSLA keeps going. By mid-November the stock is in the $320s. The short $280 call is ~$45, so the option leg shows a large mark-to-market loss by itself. But this is a covered call: the 100 shares have rallied from the $262 cost basis, and above the strike the stock gain and short-call loss move roughly 1:1 against each other. The combined covered-call position is near its cap: max P/L = $288.90 − $262 cost basis = $26.90 per share, or $2,690 per contract. Everything above $288.90 is foregone.",
         oneLine:
-          "Above the strike, stock and short call cancel out. The trade is already at max profit.",
+          "The short call is losing, but the shares are winning. The combined trade is near max profit.",
       },
       {
         date: "2024-11-22",
@@ -73,6 +74,7 @@ export const coveredCallScenarios: ScenarioConfig[] = [
     ],
     retrospective: {
       verdict: "Capped win — forfeited $63/share of upside for $8.90 of premium",
+      realizedPL: 2690,
       pctOfMax: 1.0,
       lessons: [
         "A covered call sells the right tail of the stock's distribution. Any time the stock closes above strike + premium, you underperform just owning the shares.",

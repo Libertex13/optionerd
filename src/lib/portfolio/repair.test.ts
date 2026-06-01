@@ -177,4 +177,28 @@ describe("portfolio/repair", () => {
     expect(candidates.some((candidate) => candidate.family === "harvest-reset")).toBe(true);
     expect(candidates.every((candidate) => candidate.netDebitCredit > 0)).toBe(true);
   });
+
+  it("penalizes repairs that cap the stated directional target", () => {
+    const candidates = generateRepairCandidates(
+      [position()],
+      { AAPL: chain },
+      {
+        "pos-1": {
+          direction: "bullish",
+          targetPrice: 125,
+          targetDate: "2026-05-14",
+          confidence: "high",
+          catalyst: "earnings",
+          goal: "stay-in-thesis",
+          preserveUpside: true,
+        },
+      },
+    );
+
+    const vertical = candidates.find((candidate) => candidate.family === "verticalize");
+
+    expect(vertical?.thesisFit?.verdict).toBe("conflicts");
+    expect(vertical?.thesisFit?.cappedAtStrike).toBe(110);
+    expect(candidates[0].family).not.toBe("verticalize");
+  });
 });

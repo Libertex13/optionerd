@@ -1,8 +1,34 @@
 import type { OptionChain, OptionContract } from "@/types/market";
 import type { PortfolioLeg, PortfolioPosition, PositionStockLeg } from "./types";
-import { markPosition } from "./pricing";
+import { markPosition, payoffAtExpiry } from "./pricing";
 
 export type RepairFamily = "roll-short" | "verticalize" | "harvest-reset";
+export type RepairThesisDirection = "bullish" | "bearish" | "neutral" | "uncertain";
+export type RepairThesisGoal = "stay-in-thesis" | "reduce-risk" | "buy-time" | "harvest" | "exit-reset";
+
+export interface RepairThesis {
+  direction: RepairThesisDirection;
+  targetPrice: number | null;
+  targetDate: string | null;
+  confidence: "low" | "medium" | "high";
+  catalyst: string;
+  goal: RepairThesisGoal;
+  preserveUpside: boolean;
+}
+
+export interface RepairCandidateThesisFit {
+  targetPrice: number;
+  targetDate: string | null;
+  beforeTargetPnl: number;
+  afterTargetPnl: number;
+  targetPnlDelta: number;
+  capturePct: number | null;
+  upsideSacrifice: number;
+  expiryTargetPnlDelta: number;
+  cappedAtStrike: number | null;
+  scoreImpact: number;
+  verdict: "aligned" | "mixed" | "conflicts";
+}
 
 export interface TickerCampaign {
   ticker: string;
@@ -29,6 +55,7 @@ export interface RepairCandidate {
   score: number;
   warnings: string[];
   draftLegs: PortfolioLeg[];
+  thesisFit?: RepairCandidateThesisFit;
 }
 
 function fmtStrike(n: number): string {
@@ -120,6 +147,106 @@ function replaceLeg(
   return legs.map((leg, i) => (i === index ? replacement : leg));
 }
 
+function thesisKey(pos: PortfolioPosition): string[] {
+  return [pos.id, pos.ticker];
+}
+
+function resolveThesis(
+  pos: PortfolioPosition,
+  theses: Record<string, RepairThesis> | undefined,
+): RepairThesis | null {
+  if (!theses) return null;
+  for (const key of thesisKey(pos)) {
+    const thesis = theses[key];
+    if (thesis) return thesis;
+  }
+  return null;
+}
+
+function targetDateOrNow(thesis: RepairThesis): Date {
+  if (!thesis.targetDate) return new Date();
+  const parsed = new Date(`${thesis.targetDate}T16:00:00Z`);
+  return Number.isFinite(parsed.getTime()) ? parsed : new Date();
+}
+
+function findCappingStrike(
+  pos: PortfolioPosition,
+  nextLegs: PortfolioLeg[],
+  thesis: RepairThesis,
+): number | null {
+  if (!thesis.targetPrice || !thesis.preserveUpside) return null;
+  const original = new Set(pos.legs.map((leg) => `${leg.s}|${leg.t}|${leg.k}|${leg.exp}`));
+  const newShorts = nextLegs.filter((leg) =>
+    leg.s === "short" && !original.has(`${leg.s}|${leg.t}|${leg.k}|${leg.exp}`),
+  );
+  if (thesis.direction === "bullish") {
+    const cap = newShorts
+      .filter((leg) => leg.t === "call" && thesis.targetPrice != null && thesis.targetPrice > leg.k)
+      .sort((a, b) => a.k - b.k)[0];
+    return cap?.k ?? null;
+  }
+  if (thesis.direction === "bearish") {
+    const cap = newShorts
+      .filter((leg) => leg.t === "put" && thesis.targetPrice != null && thesis.targetPrice < leg.k)
+      .sort((a, b) => b.k - a.k)[0];
+    return cap?.k ?? null;
+  }
+  return null;
+}
+
+function analyzeThesisFit(
+  pos: PortfolioPosition,
+  nextLegs: PortfolioLeg[],
+  thesis: RepairThesis | null,
+): RepairCandidateThesisFit | undefined {
+  if (!thesis?.targetPrice || thesis.targetPrice <= 0) return undefined;
+
+  const targetDate = targetDateOrNow(thesis);
+  const beforeTargetPnl = markPosition(pos.legs, thesis.targetPrice, pos.stockLeg, targetDate).pnl;
+  const afterTargetPnl = markPosition(nextLegs, thesis.targetPrice, pos.stockLeg, targetDate).pnl;
+  const targetPnlDelta = afterTargetPnl - beforeTargetPnl;
+  const beforeExpiryPnl = payoffAtExpiry(pos.legs, thesis.targetPrice, pos.stockLeg);
+  const afterExpiryPnl = payoffAtExpiry(nextLegs, thesis.targetPrice, pos.stockLeg);
+  const expiryTargetPnlDelta = afterExpiryPnl - beforeExpiryPnl;
+  const upsideSacrifice = Math.max(0, beforeTargetPnl - afterTargetPnl);
+  const capturePct = beforeTargetPnl > 0
+    ? Math.max(0, Math.min(2, afterTargetPnl / beforeTargetPnl))
+    : null;
+  const cappedAtStrike = findCappingStrike(pos, nextLegs, thesis);
+
+  const preservePenalty = thesis.preserveUpside ? upsideSacrifice / 18 : upsideSacrifice / 45;
+  const capPenalty = cappedAtStrike == null ? 0 : 60;
+  const targetScore = targetPnlDelta / 35;
+  const goalBonus =
+    thesis.goal === "harvest" && targetPnlDelta >= -Math.max(150, beforeTargetPnl * 0.12)
+      ? 12
+      : thesis.goal === "stay-in-thesis" && targetPnlDelta >= 0
+      ? 18
+      : thesis.goal === "buy-time" && nextLegs.some((leg) => !pos.legs.some((old) => old.exp === leg.exp) && leg.exp > (pos.legs[0]?.exp ?? ""))
+      ? 10
+      : 0;
+  const scoreImpact = targetScore + goalBonus - preservePenalty - capPenalty;
+  const verdict = cappedAtStrike != null || scoreImpact < -25
+    ? "conflicts"
+    : scoreImpact < 0
+    ? "mixed"
+    : "aligned";
+
+  return {
+    targetPrice: thesis.targetPrice,
+    targetDate: thesis.targetDate,
+    beforeTargetPnl,
+    afterTargetPnl,
+    targetPnlDelta,
+    capturePct,
+    upsideSacrifice,
+    expiryTargetPnlDelta,
+    cappedAtStrike,
+    scoreImpact,
+    verdict,
+  };
+}
+
 function stressForPosition(pos: PortfolioPosition): { label: string; price: number } {
   const base = pos.px > 0 ? pos.px : 1;
   const pct = pos.greeks.delta >= 0 ? -0.05 : 0.05;
@@ -139,6 +266,8 @@ function buildCandidate(
   netDebitCredit: number,
   stockLeg: PositionStockLeg | null,
   warnings: string[] = [],
+  thesis: RepairThesis | null = null,
+  portfolioPenalty = 0,
 ): RepairCandidate {
   const px = pos.px > 0 ? pos.px : 1;
   const before = pos.pnl;
@@ -151,6 +280,15 @@ function buildCandidate(
   const creditScore = Math.max(0, netDebitCredit) / 25;
   const stressScore = stressPnlDelta / 25;
   const costPenalty = Math.max(0, -netDebitCredit) / 50;
+  const thesisFit = analyzeThesisFit(pos, nextLegs, thesis);
+  const thesisWarnings = [...warnings];
+  if (thesisFit?.cappedAtStrike != null) {
+    thesisWarnings.push(
+      `Caps the stated target above ${fmtStrike(thesisFit.cappedAtStrike)}; target-date P/L changes by ${Math.round(thesisFit.targetPnlDelta).toLocaleString("en-US")}.`,
+    );
+  } else if (thesisFit?.verdict === "mixed") {
+    thesisWarnings.push("Improves the repair metrics but gives up some value at the stated target.");
+  }
 
   return {
     id: `${family}:${pos.id}:${actions.join("|")}`,
@@ -164,10 +302,27 @@ function buildCandidate(
     currentPnlDelta,
     stressLabel: stress.label,
     stressPnlDelta,
-    score: stressScore + creditScore - costPenalty,
-    warnings,
+    score: stressScore + creditScore - costPenalty + (thesisFit?.scoreImpact ?? 0) - portfolioPenalty,
+    warnings: thesisWarnings,
     draftLegs: nextLegs,
+    thesisFit,
   };
+}
+
+function portfolioPenaltyForPosition(pos: PortfolioPosition, positions: PortfolioPosition[]): number {
+  const open = positions.filter((item) => item.state !== "closed" && item.state !== "watching");
+  const tickerOpenPnl = open
+    .filter((item) => item.ticker === pos.ticker)
+    .reduce((sum, item) => sum + item.pnl, 0);
+  const totalAbsDelta = open.reduce((sum, item) => sum + Math.abs(item.greeks.delta), 0);
+  const tickerAbsDelta = open
+    .filter((item) => item.ticker === pos.ticker)
+    .reduce((sum, item) => sum + Math.abs(item.greeks.delta), 0);
+  const concentration = totalAbsDelta > 0 ? tickerAbsDelta / totalAbsDelta : 0;
+  const expiryPenalty = pos.dte <= 7 ? 12 : pos.dte <= 14 ? 6 : 0;
+  const concentrationPenalty = concentration > 0.45 ? 8 : concentration > 0.3 ? 4 : 0;
+  const winnerPenalty = tickerOpenPnl > 0 && pos.pnl > 0 ? 0 : 3;
+  return expiryPenalty + concentrationPenalty + winnerPenalty;
 }
 
 export function buildTickerCampaigns(positions: PortfolioPosition[]): TickerCampaign[] {
@@ -204,6 +359,7 @@ export function buildTickerCampaigns(positions: PortfolioPosition[]): TickerCamp
 export function generateRepairCandidates(
   positions: PortfolioPosition[],
   chains: Record<string, OptionChain>,
+  theses?: Record<string, RepairThesis>,
 ): RepairCandidate[] {
   const candidates: RepairCandidate[] = [];
 
@@ -211,6 +367,8 @@ export function generateRepairCandidates(
     if (pos.state === "closed" || pos.state === "watching") continue;
     const chain = chains[pos.ticker];
     if (!chain || pos.legs.length === 0) continue;
+    const thesis = resolveThesis(pos, theses);
+    const portfolioPenalty = portfolioPenaltyForPosition(pos, positions);
 
     pos.legs.forEach((leg, index) => {
       const current = findContract(chain, leg);
@@ -242,6 +400,8 @@ export function generateRepairCandidates(
             credit,
             pos.stockLeg,
             credit < 0 ? ["Roll is a debit; check repair budget before using."] : [],
+            thesis,
+            portfolioPenalty,
           ));
         }
       }
@@ -269,6 +429,8 @@ export function generateRepairCandidates(
             credit,
             pos.stockLeg,
             ["Caps some upside beyond the short strike."],
+            thesis,
+            portfolioPenalty,
           ));
         }
 
@@ -296,6 +458,8 @@ export function generateRepairCandidates(
             credit,
             pos.stockLeg,
             ["Resets exposure farther from the money; confirm the original thesis still holds."],
+            thesis,
+            portfolioPenalty,
           ));
         }
       }

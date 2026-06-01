@@ -234,6 +234,7 @@ export function ImportDialog({
               onClick={() => switchMode("brokerage")}
             >
               Brokerage
+              <span className={styles.betaTag}>Beta</span>
             </button>
             <button
               className={`${styles.importTab} ${mode === "paste" ? styles.importTabActive : ""}`}

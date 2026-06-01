@@ -54,14 +54,8 @@ function PortfolioSkeleton({ message }: { message: string }) {
 }
 
 export function PortfolioDashboard() {
-  const [tab, setTab] = useState<Tab>(() => {
-    if (typeof window === "undefined") return "live";
-    const stored = window.localStorage.getItem("pf-tab");
-    return stored === "live" || stored === "repair" || stored === "scenarios"
-      ? stored
-      : "live";
-  });
-  const [now, setNow] = useState<number>(() => Date.now());
+  const [tab, setTab] = useState<Tab>("live");
+  const [now, setNow] = useState<number>(0);
   const [importOpen, setImportOpen] = useState(false);
   const [newPositionOpen, setNewPositionOpen] = useState(false);
   const [connectingBroker, setConnectingBroker] = useState(false);
@@ -86,10 +80,18 @@ export function PortfolioDashboard() {
   const { scenarios, loading: scnLoading, refresh: refreshScenarios } = useScenarios();
 
   useEffect(() => {
-    localStorage.setItem("pf-tab", tab);
+    const stored = window.localStorage.getItem("pf-tab");
+    if (stored === "live" || stored === "repair" || stored === "scenarios") {
+      setTab(stored);
+    }
+  }, []);
+
+  useEffect(() => {
+    window.localStorage.setItem("pf-tab", tab);
   }, [tab]);
 
   useEffect(() => {
+    setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
@@ -126,7 +128,7 @@ export function PortfolioDashboard() {
   }, []);
 
   const loading = authLoading || posLoading || scnLoading || postSyncSettling;
-  const tickAgoSec = lastTick ? Math.max(0, Math.round((now - lastTick) / 1000)) : null;
+  const tickAgoSec = lastTick && now > 0 ? Math.max(0, Math.round((now - lastTick) / 1000)) : null;
   const liveLabel =
     postSyncSettling
       ? "Delayed - settling marks..."
@@ -269,6 +271,7 @@ export function PortfolioDashboard() {
             <span className={styles.brokerStatus} title={brokerStatusLabel}>
               <span className={styles.brokerStatusDot} />
               {brokerStatusLabel}
+              <span className={styles.betaTag}>Beta</span>
             </span>
           ) : (
             <button
@@ -278,6 +281,7 @@ export function PortfolioDashboard() {
               title={!user ? "Sign in to connect" : "Open the SnapTrade broker picker"}
             >
               {connectingBroker ? "Connecting..." : "Connect broker"}
+              <span className={styles.betaTag}>Beta</span>
             </button>
           )}
           {brokerConnected && (

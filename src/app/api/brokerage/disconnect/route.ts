@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSnapTrade } from "@/lib/snaptrade/client";
+import { getSnapTrade, getSnapTradeEnv } from "@/lib/snaptrade/client";
 
 /**
  * DELETE /api/brokerage/disconnect
@@ -21,12 +21,19 @@ export async function DELETE() {
   const admin = createAdminClient();
   const { data: snaptradeUser, error } = await admin
     .from("snaptrade_users")
-    .select("snaptrade_user_id, user_secret")
+    .select("snaptrade_user_id, user_secret, client_env")
     .eq("user_id", user.id)
     .single();
 
   if (error || !snaptradeUser) {
     return NextResponse.json({ deleted: 0 });
+  }
+
+  if (snaptradeUser.client_env !== getSnapTradeEnv()) {
+    // Cross-env stale row: can't sign valid disconnect calls. Drop the row
+    // locally so the user can register fresh on the next connect.
+    await admin.from("snaptrade_users").delete().eq("user_id", user.id);
+    return NextResponse.json({ deleted: 0, staleRowRemoved: true });
   }
 
   try {

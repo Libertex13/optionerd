@@ -132,7 +132,12 @@ export function PortfolioContent() {
 
   return (
     <div className="mx-auto max-w-3xl px-3 py-10">
-      <h1 className="text-2xl font-bold tracking-tight">Portfolio</h1>
+      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight">
+        Portfolio
+        <Badge variant="outline" className="font-mono text-[10px] uppercase">
+          Brokerage Beta
+        </Badge>
+      </h1>
       <p className="mt-1 text-sm text-muted-foreground">
         Connect your brokerage to import positions and analyze them with
         optioNerd.
@@ -153,8 +158,11 @@ export function PortfolioContent() {
 
       {/* Connect button */}
       <section className="mt-6 rounded-md border border-border bg-card p-4">
-        <h2 className="font-mono text-sm font-bold text-muted-foreground uppercase tracking-wider mb-3">
+        <h2 className="flex items-center gap-2 font-mono text-sm font-bold text-muted-foreground uppercase tracking-wider mb-3">
           Connect a broker
+          <Badge variant="outline" className="font-mono text-[10px] uppercase">
+            Beta
+          </Badge>
         </h2>
         <p className="text-sm text-muted-foreground mb-3">
           Opens SnapTrade&apos;s secure connection portal to link your

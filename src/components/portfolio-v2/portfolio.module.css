@@ -91,6 +91,22 @@
   border-radius: 50%;
   background: #22c55e;
 }
+.betaTag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  background: var(--muted);
+  line-height: 1;
+}
 @keyframes pfPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.55; }

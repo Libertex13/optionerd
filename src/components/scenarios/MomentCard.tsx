@@ -45,6 +45,13 @@ export function MomentCard({
 }: MomentCardProps) {
   const { legs, underlying: momentCandle, pnl, pnlPct, dte, daysFromEntry, distToBE, costBasis } =
     snapshot;
+  const optionPnl = legs
+    .filter((leg) => leg.kind === "option")
+    .reduce((sum, leg) => sum + leg.pl, 0);
+  const stockPnl = legs
+    .filter((leg) => leg.kind === "stock")
+    .reduce((sum, leg) => sum + leg.pl, 0);
+  const hasStockLeg = legs.some((leg) => leg.kind === "stock");
 
   const numToneClass =
     moment.kind === "adjust"
@@ -139,6 +146,34 @@ export function MomentCard({
           >
             {pnl != null ? fmtPL(pnl) : "—"}
           </div>
+          {hasStockLeg ? (
+            <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
+              <span className="text-muted-foreground">
+                Options{" "}
+                <strong
+                  className={cn(
+                    optionPnl > 0 && "text-green-500",
+                    optionPnl < 0 && "text-red-500",
+                    optionPnl === 0 && "text-foreground",
+                  )}
+                >
+                  {fmtPL(optionPnl)}
+                </strong>
+              </span>
+              <span className="text-muted-foreground">
+                Shares{" "}
+                <strong
+                  className={cn(
+                    stockPnl > 0 && "text-green-500",
+                    stockPnl < 0 && "text-red-500",
+                    stockPnl === 0 && "text-foreground",
+                  )}
+                >
+                  {fmtPL(stockPnl)}
+                </strong>
+              </span>
+            </div>
+          ) : null}
           <div className="font-mono text-[11px] text-muted-foreground mt-1.5">
             {index === 0 && costBasis != null
               ? `cost basis ${fmtPL(-costBasis)} at risk`
@@ -221,6 +256,37 @@ function LegSnapshotCard({ snapshot }: LegSnapshotCardProps) {
     leg.side === "long"
       ? "text-green-500 bg-green-500/15"
       : "text-red-500 bg-red-500/15";
+
+  if (snapshot.kind === "stock") {
+    return (
+      <div className="rounded border border-border bg-card p-2.5 font-mono text-[11.5px]">
+        <div className="flex justify-between items-center mb-1.5">
+          <span className="flex items-center gap-1.5">
+            <span
+              className={cn(
+                "px-1.5 py-0.5 rounded font-bold text-[10px]",
+                sideClass,
+              )}
+            >
+              {leg.side.toUpperCase()}
+            </span>
+            <strong className="text-foreground">
+              {label} · {snapshot.leg.qty}
+            </strong>
+          </span>
+          <span className={cn("font-bold", plToneClass)}>{fmtPL(pl)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">mark</span>
+          <span>${mark.toFixed(2)}</span>
+        </div>
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">entry</span>
+          <span>${entry.toFixed(2)}</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded border border-border bg-card p-2.5 font-mono text-[11.5px]">

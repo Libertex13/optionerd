@@ -62,8 +62,11 @@ export function TradeStationConnection() {
   return (
     <section className="mt-4 rounded-md border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3 mb-3">
-        <h2 className="font-mono text-sm font-bold text-muted-foreground uppercase tracking-wider">
+        <h2 className="flex items-center gap-2 font-mono text-sm font-bold text-muted-foreground uppercase tracking-wider">
           Brokerage
+          <Badge variant="outline" className="font-mono text-[10px] uppercase">
+            Beta
+          </Badge>
         </h2>
         {status?.connected ? (
           <Badge variant="default" className="font-mono text-[10px]">

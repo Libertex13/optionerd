@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getSnapTrade } from "@/lib/snaptrade/client";
+import { getSnapTrade, getSnapTradeEnv } from "@/lib/snaptrade/client";
 
 function brokerLabel(broker: string): string {
   return broker
@@ -32,22 +32,26 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const snaptrade = getSnapTrade();
+  const currentEnv = getSnapTradeEnv();
 
-  // Check if this user already has a SnapTrade identity
+  // Existing row may have been registered against a different SnapTrade
+  // client (e.g. prod vs test). If so, treat it as stale and re-register —
+  // otherwise SnapTrade rejects the signed call with code 1083.
   const { data: existing } = await admin
     .from("snaptrade_users")
-    .select("snaptrade_user_id, user_secret")
+    .select("snaptrade_user_id, user_secret, client_env")
     .eq("user_id", user.id)
     .single();
+
+  const envMatches = existing?.client_env === currentEnv;
 
   let snaptradeUserId: string;
   let userSecret: string;
 
-  if (existing) {
+  if (existing && envMatches) {
     snaptradeUserId = existing.snaptrade_user_id;
     userSecret = existing.user_secret;
   } else {
-    // Register a new SnapTrade user
     snaptradeUserId = `u_${user.id}`;
     try {
       const reg = await snaptrade.authentication.registerSnapTradeUser({
@@ -65,16 +69,20 @@ export async function POST(request: Request) {
       );
     }
 
-    const { error: insertError } = await admin
+    const upsert = await admin
       .from("snaptrade_users")
-      .insert({
-        user_id: user.id,
-        snaptrade_user_id: snaptradeUserId,
-        user_secret: userSecret,
-      });
+      .upsert(
+        {
+          user_id: user.id,
+          snaptrade_user_id: snaptradeUserId,
+          user_secret: userSecret,
+          client_env: currentEnv,
+        },
+        { onConflict: "user_id" },
+      );
 
-    if (insertError) {
-      console.error("Failed to persist snaptrade_users:", insertError);
+    if (upsert.error) {
+      console.error("Failed to persist snaptrade_users:", upsert.error);
       return NextResponse.json(
         { error: "Failed to link SnapTrade user" },
         { status: 500 },

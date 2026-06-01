@@ -44,7 +44,7 @@ const features: { category: string; items: Feature[] }[] = [
     items: [
       { name: "Watchlists", casual: true, nerd: true },
       { name: "Saved trades", casual: "5", nerd: "Unlimited" },
-      { name: "Brokerage connection", casual: false, nerd: true },
+      { name: "Brokerage connection (Beta)", casual: false, nerd: true },
       { name: "AI portfolio analysis", casual: false, nerd: true },
       { name: "Position repair suggestions", casual: false, nerd: true },
     ],
@@ -293,6 +293,9 @@ export function PricingContent() {
             <li className="flex items-center gap-2">
               <Check className="size-4 text-foreground shrink-0" />
               Brokerage portfolio import
+              <Badge variant="outline" className="font-mono text-[10px] uppercase">
+                Beta
+              </Badge>
             </li>
             <li className="flex items-center gap-2">
               <Check className="size-4 text-foreground shrink-0" />
