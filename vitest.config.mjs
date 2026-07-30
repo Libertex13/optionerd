@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // Pure logic runs in node; only component tests pay for a DOM, opted in
+    // per-file with `// @vitest-environment jsdom`.
     environment: "node",
   },
 });
