@@ -7,6 +7,7 @@ import { Scenarios } from "./Scenarios";
 import { RepairLab } from "./RepairLab";
 import { ImportDialog } from "./ImportDialog";
 import { StrategyEntryDialog } from "./StrategyEntryDialog";
+import { BrokerWaitlist } from "./BrokerWaitlist";
 import { usePositions } from "@/hooks/usePositions";
 import { useScenarios } from "@/hooks/useScenarios";
 import { useAuth } from "@/hooks/useAuth";
@@ -378,11 +379,14 @@ export function PortfolioDashboard() {
         ) : (
           <>
             {tab === "live" && (
-              <LivePositions
-                positions={positions}
-                onRefresh={refresh}
-                onOpenRepair={() => setTab("repair")}
-              />
+              <>
+                {!features.brokerage && <BrokerWaitlist />}
+                <LivePositions
+                  positions={positions}
+                  onRefresh={refresh}
+                  onOpenRepair={() => setTab("repair")}
+                />
+              </>
             )}
             {tab === "repair" && (
               <RepairLab positions={positions} chains={chains} />
