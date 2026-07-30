@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { PortfolioDashboard } from "@/components/portfolio-v2/PortfolioDashboard";
 import { DisclaimerNote } from "@/components/shared/DisclaimerNote";
+import { features } from "@/lib/features";
 
 export const metadata: Metadata = {
   title: "Portfolio — optioNerd",
@@ -9,6 +11,8 @@ export const metadata: Metadata = {
 };
 
 export default function PortfolioPage() {
+  if (!features.portfolio) notFound();
+
   return (
     <>
       <PortfolioDashboard />

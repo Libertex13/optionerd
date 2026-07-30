@@ -8,6 +8,7 @@ import {
 import { strategyTemplates } from "@/lib/strategies/templates";
 import { getScenariosForStrategy } from "@/lib/scenarios/registry";
 import { ScenarioPlayer } from "@/components/scenarios/ScenarioPlayer";
+import { features } from "@/lib/features";
 import { DisclaimerNote } from "@/components/shared/DisclaimerNote";
 import { Separator } from "@/components/ui/separator";
 import Link from "next/link";
@@ -56,7 +57,16 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
   }
 
   const scenarios = getScenariosForStrategy(def.slug);
-  const hasScenarios = scenarios.length > 0;
+  const showScenario = features.scenarios && scenarios.length > 0;
+
+  // Numbered in sequence so the page still reads 01 · 02 · 03 when the
+  // scenario section is off.
+  const section = {
+    calculator: "01",
+    scenario: "02",
+    whenToUse: showScenario ? "03" : "02",
+    breakdown: showScenario ? "04" : "03",
+  };
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -130,7 +140,7 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
 
         {/* 01 · Calculator */}
         <SectionHead
-          number="01"
+          number={section.calculator}
           title="Price it"
           sub="Enter strikes & premiums · live on the page"
         />
@@ -141,11 +151,11 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
           defaultTemplate={strategyTemplates[def.slug] ? def.slug : undefined}
         />
 
-        {/* 02 · Scenario */}
-        {hasScenarios ? (
+        {/* Scenario */}
+        {showScenario ? (
           <>
             <SectionHead
-              number="02"
+              number={section.scenario}
               title="Practical example"
               sub="Real historical prices · this example is based on real data"
             />
@@ -156,8 +166,8 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
           </>
         ) : null}
 
-        {/* 03 · What it is */}
-        <SectionHead number="03" title="When to use it" />
+        {/* What it is */}
+        <SectionHead number={section.whenToUse} title="When to use it" />
         <div className="max-w-3xl">
           <ul className="space-y-2 mb-8">
             {def.whenToUse.map((reason) => (
@@ -184,8 +194,8 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
           </ul>
         </div>
 
-        {/* 04 · Educational content */}
-        <SectionHead number="04" title="The deeper breakdown" />
+        {/* Educational content */}
+        <SectionHead number={section.breakdown} title="The deeper breakdown" />
         <div className="prose prose-invert max-w-none">
           <div
             className="max-w-3xl space-y-4 text-muted-foreground [&_h2]:text-xl [&_h2]:font-bold [&_h2]:text-foreground [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_h3]:mt-6 [&_h3]:mb-2 [&_strong]:text-foreground [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:space-y-1"

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { PricingContent } from "@/components/pricing/PricingContent";
+import { features } from "@/lib/features";
 
 export const metadata: Metadata = {
   title: "Pricing — optioNerd",
@@ -8,5 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default function PricingPage() {
+  if (!features.pricing) notFound();
+
   return <PricingContent />;
 }
