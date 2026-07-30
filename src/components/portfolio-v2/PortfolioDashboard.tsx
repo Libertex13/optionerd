@@ -6,10 +6,11 @@ import { LivePositions } from "./LivePositions";
 import { Scenarios } from "./Scenarios";
 import { RepairLab } from "./RepairLab";
 import { ImportDialog } from "./ImportDialog";
-import { NewPositionDialog } from "./NewPositionDialog";
+import { StrategyEntryDialog } from "./StrategyEntryDialog";
 import { usePositions } from "@/hooks/usePositions";
 import { useScenarios } from "@/hooks/useScenarios";
 import { useAuth } from "@/hooks/useAuth";
+import { features } from "@/lib/features";
 
 type Tab = "live" | "repair" | "scenarios";
 
@@ -267,24 +268,25 @@ export function PortfolioDashboard() {
             <span className={styles.pulseDot} />
             {liveLabel}
           </span>
-          {brokerConnected ? (
-            <span className={styles.brokerStatus} title={brokerStatusLabel}>
-              <span className={styles.brokerStatusDot} />
-              {brokerStatusLabel}
-              <span className={styles.betaTag}>Beta</span>
-            </span>
-          ) : (
-            <button
-              className={`${styles.btn} ${styles.btnSm}`}
-              onClick={() => connectBroker()}
-              disabled={!user || connectingBroker || brokerStatusLoading}
-              title={!user ? "Sign in to connect" : "Open the SnapTrade broker picker"}
-            >
-              {connectingBroker ? "Connecting..." : "Connect broker"}
-              <span className={styles.betaTag}>Beta</span>
-            </button>
-          )}
-          {brokerConnected && (
+          {features.brokerage &&
+            (brokerConnected ? (
+              <span className={styles.brokerStatus} title={brokerStatusLabel}>
+                <span className={styles.brokerStatusDot} />
+                {brokerStatusLabel}
+                <span className={styles.betaTag}>Beta</span>
+              </span>
+            ) : (
+              <button
+                className={`${styles.btn} ${styles.btnSm}`}
+                onClick={() => connectBroker()}
+                disabled={!user || connectingBroker || brokerStatusLoading}
+                title={!user ? "Sign in to connect" : "Open the SnapTrade broker picker"}
+              >
+                {connectingBroker ? "Connecting..." : "Connect broker"}
+                <span className={styles.betaTag}>Beta</span>
+              </button>
+            ))}
+          {features.brokerage && brokerConnected && (
             <button
               className={`${styles.btn} ${styles.btnSm}`}
               onClick={disconnectBroker}
@@ -294,16 +296,18 @@ export function PortfolioDashboard() {
               {disconnectingBroker ? "Disconnecting..." : "Disconnect broker"}
             </button>
           )}
+          {features.aiImport && (
+            <button
+              className={`${styles.btn} ${styles.btnSm}`}
+              onClick={() => setImportOpen(true)}
+              disabled={!user}
+              title={!user ? "Sign in to import" : "Import or update positions"}
+            >
+              Import positions
+            </button>
+          )}
           <button
             className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
-            onClick={() => setImportOpen(true)}
-            disabled={!user}
-            title={!user ? "Sign in to import" : "Import or update positions"}
-          >
-            Import positions
-          </button>
-          <button
-            className={`${styles.btn} ${styles.btnSm}`}
             onClick={() => setNewPositionOpen(true)}
             disabled={!user}
             title={!user ? "Sign in to add positions" : "Add a new position"}
@@ -313,7 +317,7 @@ export function PortfolioDashboard() {
         </div>
       </div>
 
-      {importOpen && (
+      {features.aiImport && importOpen && (
         <ImportDialog
           onClose={() => setImportOpen(false)}
           onImported={handleImported}
@@ -321,7 +325,7 @@ export function PortfolioDashboard() {
       )}
 
       {newPositionOpen && (
-        <NewPositionDialog
+        <StrategyEntryDialog
           onClose={() => setNewPositionOpen(false)}
           onCreated={async () => {
             await refresh();

@@ -1865,3 +1865,78 @@
   }
   .posRowDelete { opacity: 1; }
 }
+
+/* ---------------------------------------------------------------
+   Strategy entry dialog — mobile first, widening at 480px
+   --------------------------------------------------------------- */
+.seStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.seField {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.seBlurb {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.seSectionLabel {
+  margin: 18px 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.seGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.sePreview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted, transparent);
+}
+.sePreviewRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.seTagLong,
+.seTagShort {
+  flex: none;
+  min-width: 42px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.seTagLong {
+  color: var(--pos, #16a34a);
+  border: 1px solid currentColor;
+}
+.seTagShort {
+  color: var(--neg, #dc2626);
+  border: 1px solid currentColor;
+}
+
+@media (min-width: 480px) {
+  /* Only the repeated number inputs pair up; the identity fields stay stacked
+     so the strategy blurb sits directly under its dropdown. */
+  .seGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
