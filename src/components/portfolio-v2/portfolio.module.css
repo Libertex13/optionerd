@@ -1940,3 +1940,165 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* ---------------------------------------------------------------
+   Repair Lab — ranked candidates, mobile first
+   --------------------------------------------------------------- */
+.rlEmpty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.rlCampaigns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.rlCampaign {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.rlCampaignSub {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.rlFilters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.rlFilters .npdInput { width: auto; min-width: 140px; margin-top: 0; }
+.rlToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.rlList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rlCard {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.rlCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rlCardHead:hover { background: var(--muted, transparent); }
+.rlCardTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.rlFamily {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.rlTicker {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rlCardTitle {
+  font-size: 13px;
+  flex: 1 1 100%;
+}
+.rlCredit { color: var(--pos, #16a34a); font-family: var(--font-mono), ui-monospace, monospace; font-size: 13px; }
+.rlDebit { color: var(--neg, #dc2626); font-family: var(--font-mono), ui-monospace, monospace; font-size: 13px; }
+.rlMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 0 12px 10px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.rlDetail {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.rlRationale {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rlActions,
+.rlWarnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.rlActions { font-family: var(--font-mono), ui-monospace, monospace; }
+.rlWarnings { margin-top: 10px; color: var(--neg, #dc2626); }
+
+@media (min-width: 640px) {
+  .rlCampaigns { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .rlCardTitle { flex: 1 1 auto; }
+}
+
+/* ---------------------------------------------------------------
+   Broker waitlist — stands in for the connect button until sync ships
+   --------------------------------------------------------------- */
+.bwPanel {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: color-mix(in oklch, var(--foreground) 3%, var(--card));
+}
+.bwCopy {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  margin-bottom: 10px;
+}
+.bwCopy strong { color: var(--foreground); font-weight: 600; }
+.bwRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bwRow .npdInput { margin-top: 0; }
+.bwThanks {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 560px) {
+  .bwRow { flex-direction: row; align-items: center; }
+  .bwRow .npdInput { flex: 1 1 auto; min-width: 0; }
+  .bwRow .btn { flex: none; }
+}
