@@ -43,3 +43,6 @@ next-env.d.ts
 
 # editor
 .vscode/
+
+# local research tooling (reddit PMF scraper/dashboard — not part of the product)
+/research/
