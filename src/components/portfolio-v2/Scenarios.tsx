@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import styles from "./portfolio.module.css";
+import { ScenarioDialog } from "./ScenarioDialog";
 import {
   applyScenario,
   fmtDollar,
@@ -29,6 +30,7 @@ export function Scenarios({ positions, scenarios, onRefresh }: ScenariosProps) {
   const systemIds = scenarios.filter((s) => s.is_preset).map((s) => s.id);
   const [activeIds, setActiveIds] = useState<string[]>(systemIds.slice(0, 5));
   const [focusedId, setFocusedId] = useState<string>(systemIds[0] ?? "");
+  const [newScenarioOpen, setNewScenarioOpen] = useState(false);
 
   const filteredPresets = scenarios.filter((s) => {
     if (library === "all") return true;
@@ -107,27 +109,10 @@ export function Scenarios({ positions, scenarios, onRefresh }: ScenariosProps) {
   const scenarioCountPresets = scenarios.filter((s) => s.is_preset).length;
   const scenarioCountUser = scenarios.filter((s) => !s.is_preset).length;
 
-  async function createScenario() {
-    const ticker = positions[0]?.ticker;
-    const body = {
-      name: ticker ? `${ticker} stress` : "New scenario",
-      description: "Custom portfolio stress",
-      default_shock: { mode: "pct", val: -5 },
-      underlying_shocks: ticker ? { [ticker]: { mode: "pct", val: -5 } } : {},
-      advance_days: 0,
-      interest_rate: 0.045,
-    };
-    const res = await fetch("/api/scenarios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      const created = await res.json() as Scenario;
-      setFocusedId(created.id);
-      setActiveIds((prev) => [...prev, created.id]);
-      await onRefresh();
-    }
+  async function handleScenarioCreated(created: Scenario) {
+    setFocusedId(created.id);
+    setActiveIds((prev) => [...prev, created.id]);
+    await onRefresh();
   }
 
   async function duplicateScenario() {
@@ -239,7 +224,10 @@ export function Scenarios({ positions, scenarios, onRefresh }: ScenariosProps) {
               </button>
             ))}
           </div>
-          <button className={`${styles.btn} ${styles.btnPrimary}`} onClick={createScenario}>
+          <button
+            className={`${styles.btn} ${styles.btnPrimary}`}
+            onClick={() => setNewScenarioOpen(true)}
+          >
             + New scenario
           </button>
         </div>
@@ -831,6 +819,14 @@ export function Scenarios({ positions, scenarios, onRefresh }: ScenariosProps) {
             </div>
           </div>
         </div>
+      )}
+
+      {newScenarioOpen && (
+        <ScenarioDialog
+          tickers={Array.from(new Set(positions.map((p) => p.ticker)))}
+          onClose={() => setNewScenarioOpen(false)}
+          onCreated={handleScenarioCreated}
+        />
       )}
     </section>
   );
