@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Briefcase, Check } from "lucide-react";
 import { AuthModal } from "@/components/auth/AuthModal";
 import { useAuth } from "@/hooks/useAuth";
+import { inferSavedTradeStrategy } from "@/lib/strategies/recognize";
 import type { SavedStockLeg, SavedTradeLeg } from "@/lib/supabase/types";
 
 interface SavePositionButtonProps {
@@ -31,19 +32,6 @@ function defaultPositionName(
   }
 
   return `${ticker} ${parts.join(" / ")}`.trim();
-}
-
-function inferStrategy(legs: SavedTradeLeg[], stockLeg: SavedStockLeg | null) {
-  if (legs.length === 0 && stockLeg) return "stock";
-  if (
-    stockLeg?.position_type === "long" &&
-    legs.length === 1 &&
-    legs[0].option_type === "call" &&
-    legs[0].position_type === "short"
-  ) {
-    return "covered_call";
-  }
-  return null;
 }
 
 export function SavePositionButton({
@@ -86,7 +74,7 @@ export function SavePositionButton({
           state: "open",
           name: name.trim(),
           ticker,
-          strategy: inferStrategy(legs, stockLeg),
+          strategy: inferSavedTradeStrategy(legs, stockLeg),
           entry_underlying_price: underlyingPrice,
           entry_date: new Date().toISOString(),
           legs: legs.map((leg) => ({

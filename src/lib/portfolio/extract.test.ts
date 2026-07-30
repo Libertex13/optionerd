@@ -28,7 +28,9 @@ describe("portfolio/extract", () => {
     });
 
     expect(draft.ticker).toBe("AAPL");
-    expect(draft.strategy).toBe("call-spread");
+    // The shared recognizer names the direction too, where the old inline
+    // helper stopped at "call-spread".
+    expect(draft.strategy).toBe("bull-call-spread");
     expect(draft.cost_basis).toBeNull();
   });
 });

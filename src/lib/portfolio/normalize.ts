@@ -6,6 +6,7 @@ import type {
   Scenario,
 } from "./types";
 import { fallbackCostBasis, markPosition } from "./pricing";
+import { inferPositionStrategy } from "@/lib/strategies/recognize";
 import type { OptionChain, OptionContract } from "@/types/market";
 
 /**
@@ -55,7 +56,9 @@ export function normalizePosition(pos: Position): PortfolioPosition {
     (legs.length > 0 ? legs.reduce((sum, leg) => sum + leg.k, 0) / legs.length : 1);
   const cost = pos.cost_basis ?? fallbackCostBasis(legs, stockLeg, referencePrice);
 
-  const strat = pos.strategy ?? inferStrategy(pos) ?? "custom";
+  // Stored strategy wins — with dropdown entry the user has already declared
+  // it. Inference is only a fallback for imported or legacy rows.
+  const strat = pos.strategy ?? inferPositionStrategy(pos.legs, pos.stock_leg);
   const entry = pos.entry_date ? pos.entry_date.slice(0, 10) : null;
 
   const px = pos.entry_underlying_price ?? referencePrice;
@@ -254,31 +257,6 @@ export function applyLiveMarks(
     marks,
     greeks,
   };
-}
-
-function inferStrategy(pos: Position): string | null {
-  const n = pos.legs.length;
-  if (n === 0) return pos.stock_leg ? "stock" : null;
-
-  const calls = pos.legs.filter((leg) => leg.type === "call");
-  const puts = pos.legs.filter((leg) => leg.type === "put");
-  const longs = pos.legs.filter((leg) => leg.side === "long");
-  const shorts = pos.legs.filter((leg) => leg.side === "short");
-
-  if (n === 1) {
-    const leg = pos.legs[0];
-    return pos.stock_leg && leg.type === "call" && leg.side === "short"
-      ? "covered-call"
-      : `${leg.side}-${leg.type}`;
-  }
-  if (n === 2) {
-    if (calls.length === 2 && longs.length === 1) return "call-spread";
-    if (puts.length === 2 && longs.length === 1) return "put-spread";
-    if (calls.length === 1 && puts.length === 1 && longs.length === 2) return "long-straddle";
-    if (calls.length === 1 && puts.length === 1 && shorts.length === 2) return "short-straddle";
-  }
-  if (n === 4 && calls.length === 2 && puts.length === 2) return "iron-condor";
-  return null;
 }
 
 export function sortScenarios(scns: Scenario[]): Scenario[] {
