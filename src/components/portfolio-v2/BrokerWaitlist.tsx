@@ -61,7 +61,7 @@ export function BrokerWaitlist() {
     return (
       <div className={styles.bwPanel}>
         <p className={styles.bwThanks}>
-          Noted — {effective}. Positions are entered by hand for now.
+          Thanks — {effective} is counted. Keep adding positions by hand for now.
         </p>
       </div>
     );
@@ -70,8 +70,9 @@ export function BrokerWaitlist() {
   return (
     <div className={styles.bwPanel}>
       <div className={styles.bwCopy}>
-        <strong>Broker sync is in progress.</strong> Until it lands, positions are
-        entered by hand. Which broker should come first?
+        <strong>optionerd can&rsquo;t connect to your broker yet.</strong> Add
+        positions by hand for now. We&rsquo;re deciding which broker to support
+        first — which one do you use?
       </div>
       <div className={styles.bwRow}>
         <select

@@ -2102,3 +2102,6 @@
   .bwRow .npdInput { flex: 1 1 auto; min-width: 0; }
   .bwRow .btn { flex: none; }
 }
+
+/* TickerSearch is Tailwind-styled; this just gives it the field's top spacing. */
+.seSearch { margin-top: 4px; }
