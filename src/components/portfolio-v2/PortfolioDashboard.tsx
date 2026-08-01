@@ -8,6 +8,8 @@ import { RepairLab } from "./RepairLab";
 import { ImportDialog } from "./ImportDialog";
 import { StrategyEntryDialog } from "./StrategyEntryDialog";
 import { BrokerWaitlist } from "./BrokerWaitlist";
+import { PortfolioPaywall } from "./PortfolioPaywall";
+import { usePlan } from "@/hooks/usePlan";
 import { usePositions } from "@/hooks/usePositions";
 import { useScenarios } from "@/hooks/useScenarios";
 import { useAuth } from "@/hooks/useAuth";
@@ -70,6 +72,7 @@ export function PortfolioDashboard() {
   const settleDoneRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { user, loading: authLoading } = useAuth();
+  const { isNerd, loading: planLoading } = usePlan();
   const {
     positions,
     loading: posLoading,
@@ -239,6 +242,17 @@ export function PortfolioDashboard() {
       setPostSyncSettling(false);
       settleTimeoutRef.current = null;
     }, 15000);
+  }
+
+  // The portfolio is the paid product. Everything below — the tabs, the
+  // positions, the scenarios — is behind the plan, so gate before rendering
+  // any of it rather than blurring pieces individually.
+  if (!planLoading && !isNerd) {
+    return (
+      <div className={styles.page}>
+        <PortfolioPaywall signedIn={!!user} />
+      </div>
+    );
   }
 
   return (

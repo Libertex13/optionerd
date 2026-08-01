@@ -23,7 +23,10 @@ function flag(value: string | undefined, fallback: boolean = isDevelopment): boo
 }
 
 export const features = {
-  /** Portfolio dashboard, incl. manual position entry. */
+  /**
+   * Portfolio dashboard, incl. manual position entry. This is the paid
+   * product — reaching it is gated by the flag, seeing inside it by the plan.
+   */
   portfolio: flag(process.env.NEXT_PUBLIC_ENABLE_PORTFOLIO),
   /**
    * SnapTrade brokerage connection. Hidden everywhere by default while the
@@ -38,6 +41,9 @@ export const features = {
   scenarios: flag(process.env.NEXT_PUBLIC_ENABLE_SCENARIOS),
   /** Saved trades list and detail pages. */
   savedTrades: flag(process.env.NEXT_PUBLIC_ENABLE_SAVED_TRADES),
-  /** Pricing page and the Nerd upgrade path. */
-  pricing: flag(process.env.NEXT_PUBLIC_ENABLE_PRICING),
+  /**
+   * Pricing page and the Nerd upgrade path. On by default now that the
+   * portfolio gives the plan something to sell.
+   */
+  pricing: flag(process.env.NEXT_PUBLIC_ENABLE_PRICING, true),
 } as const;

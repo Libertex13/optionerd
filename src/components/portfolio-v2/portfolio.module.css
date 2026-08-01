@@ -2105,3 +2105,115 @@
 
 /* TickerSearch is Tailwind-styled; this just gives it the field's top spacing. */
 .seSearch { margin-top: 4px; }
+
+/* ---------------------------------------------------------------
+   Portfolio paywall — the page-level gate, mobile first
+   --------------------------------------------------------------- */
+.pwWrap {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 8px 0 24px;
+}
+.pwHead { margin-bottom: 24px; }
+.pwLock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.pwTitle {
+  margin: 12px 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.pwLede {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.pwGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.pwCard {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+}
+.pwCardTitle {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pwCardBody {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.pwSample {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.pwSampleLabel {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--foreground) 4%, var(--card));
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.pwTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.pwTable th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+.pwTable td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.pwTable tr:last-child td { border-bottom: 0; }
+.pwCta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pwPrice {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 640px) {
+  .pwGrid { grid-template-columns: repeat(3, 1fr); }
+  .pwTitle { font-size: 26px; }
+  .pwCta { flex-direction: row; align-items: center; gap: 16px; }
+}

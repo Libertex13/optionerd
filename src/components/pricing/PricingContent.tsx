@@ -14,10 +14,12 @@ import { createClient } from "@/lib/supabase/client";
 import type { Plan } from "@/lib/supabase/types";
 import Link from "next/link";
 
-const MONTHLY = 29;
-const ANNUAL = 290;
-const ANNUAL_MONTHLY = ANNUAL / 12;
-const SAVE_PCT = Math.round((1 - ANNUAL_MONTHLY / MONTHLY) * 100);
+import {
+  NERD_ANNUAL as ANNUAL,
+  NERD_ANNUAL_MONTHLY as ANNUAL_MONTHLY,
+  NERD_MONTHLY as MONTHLY,
+  NERD_SAVE_PCT as SAVE_PCT,
+} from "@/lib/billing/plan-copy";
 
 type Feature = {
   name: string;
@@ -42,11 +44,11 @@ const features: { category: string; items: Feature[] }[] = [
   {
     category: "Portfolio",
     items: [
-      { name: "Watchlists", casual: true, nerd: true },
+      { name: "Position tracking with live marks", casual: false, nerd: true },
+      { name: "Portfolio Greeks & expiry timeline", casual: false, nerd: true },
+      { name: "Custom stress scenarios", casual: false, nerd: true },
+      { name: "Ranked position repair ideas", casual: false, nerd: true },
       { name: "Saved trades", casual: "5", nerd: "Unlimited" },
-      { name: "Brokerage connection (Beta)", casual: false, nerd: true },
-      { name: "AI portfolio analysis", casual: false, nerd: true },
-      { name: "Position repair suggestions", casual: false, nerd: true },
     ],
   },
   {
