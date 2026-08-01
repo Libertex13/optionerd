@@ -21,15 +21,19 @@ interface BrokerAccountSummary {
   institution_name?: string | null;
 }
 
-function PortfolioSkeleton({ message }: { message: string }) {
+function PortfolioSkeleton({
+  message,
+  sub = "Loading positions and delayed marks.",
+}: {
+  message: string;
+  sub?: string;
+}) {
   return (
     <section className={styles.skeletonPanel} aria-busy="true">
       <div className={styles.skeletonHeader}>
         <div>
           <div className={styles.skeletonTitle}>{message}</div>
-          <div className={styles.skeletonSub}>
-            Loading positions and delayed marks.
-          </div>
+          <div className={styles.skeletonSub}>{sub}</div>
         </div>
         <div className={styles.skeletonPill} />
       </div>
@@ -247,7 +251,19 @@ export function PortfolioDashboard() {
   // The portfolio is the paid product. Everything below — the tabs, the
   // positions, the scenarios — is behind the plan, so gate before rendering
   // any of it rather than blurring pieces individually.
-  if (!planLoading && !isNerd) {
+  //
+  // Neither side renders until the plan is known: showing the dashboard early
+  // leaks paid content, showing the paywall early flashes a gate at someone who
+  // already pays for it.
+  if (authLoading || planLoading) {
+    return (
+      <div className={styles.page}>
+        <PortfolioSkeleton message="Portfolio" sub="Checking your plan…" />
+      </div>
+    );
+  }
+
+  if (!isNerd) {
     return (
       <div className={styles.page}>
         <PortfolioPaywall signedIn={!!user} />
