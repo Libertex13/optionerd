@@ -7,6 +7,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { AuthModal } from "./AuthModal";
 import { Badge } from "@/components/ui/badge";
 import { getPortalLink } from "@/lib/stripe/config";
+import { features } from "@/lib/features";
 
 export function UserMenu() {
   const { user, loading, signOut } = useAuth();
@@ -80,13 +81,15 @@ export function UserMenu() {
             </div>
             <p className="text-[10px] text-muted-foreground truncate">{user.email}</p>
           </div>
-          <Link
-            href="/trades"
-            onClick={() => setShowDropdown(false)}
-            className="block w-full px-3 py-2 text-left text-xs hover:bg-muted transition-colors"
-          >
-            Saved trades
-          </Link>
+          {features.savedTrades && (
+            <Link
+              href="/trades"
+              onClick={() => setShowDropdown(false)}
+              className="block w-full px-3 py-2 text-left text-xs hover:bg-muted transition-colors"
+            >
+              Saved trades
+            </Link>
+          )}
           <Link
             href="/account"
             onClick={() => setShowDropdown(false)}
@@ -94,13 +97,15 @@ export function UserMenu() {
           >
             Account
           </Link>
-          <a
-            href={getPortalLink(user.email)}
-            onClick={() => setShowDropdown(false)}
-            className="block w-full px-3 py-2 text-left text-xs hover:bg-muted transition-colors"
-          >
-            Manage billing
-          </a>
+          {features.pricing && (
+            <a
+              href={getPortalLink(user.email)}
+              onClick={() => setShowDropdown(false)}
+              className="block w-full px-3 py-2 text-left text-xs hover:bg-muted transition-colors"
+            >
+              Manage billing
+            </a>
+          )}
           <button
             onClick={() => {
               signOut();

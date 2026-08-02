@@ -6,10 +6,14 @@ import { LivePositions } from "./LivePositions";
 import { Scenarios } from "./Scenarios";
 import { RepairLab } from "./RepairLab";
 import { ImportDialog } from "./ImportDialog";
-import { NewPositionDialog } from "./NewPositionDialog";
+import { StrategyEntryDialog } from "./StrategyEntryDialog";
+import { BrokerWaitlist } from "./BrokerWaitlist";
+import { PortfolioPaywall } from "./PortfolioPaywall";
+import { usePlan } from "@/hooks/usePlan";
 import { usePositions } from "@/hooks/usePositions";
 import { useScenarios } from "@/hooks/useScenarios";
 import { useAuth } from "@/hooks/useAuth";
+import { features } from "@/lib/features";
 
 type Tab = "live" | "repair" | "scenarios";
 
@@ -17,15 +21,19 @@ interface BrokerAccountSummary {
   institution_name?: string | null;
 }
 
-function PortfolioSkeleton({ message }: { message: string }) {
+function PortfolioSkeleton({
+  message,
+  sub = "Loading positions and delayed marks.",
+}: {
+  message: string;
+  sub?: string;
+}) {
   return (
     <section className={styles.skeletonPanel} aria-busy="true">
       <div className={styles.skeletonHeader}>
         <div>
           <div className={styles.skeletonTitle}>{message}</div>
-          <div className={styles.skeletonSub}>
-            Loading positions and delayed marks.
-          </div>
+          <div className={styles.skeletonSub}>{sub}</div>
         </div>
         <div className={styles.skeletonPill} />
       </div>
@@ -68,6 +76,7 @@ export function PortfolioDashboard() {
   const settleDoneRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const { user, loading: authLoading } = useAuth();
+  const { isNerd, loading: planLoading } = usePlan();
   const {
     positions,
     loading: posLoading,
@@ -239,6 +248,29 @@ export function PortfolioDashboard() {
     }, 15000);
   }
 
+  // The portfolio is the paid product. Everything below — the tabs, the
+  // positions, the scenarios — is behind the plan, so gate before rendering
+  // any of it rather than blurring pieces individually.
+  //
+  // Neither side renders until the plan is known: showing the dashboard early
+  // leaks paid content, showing the paywall early flashes a gate at someone who
+  // already pays for it.
+  if (authLoading || planLoading) {
+    return (
+      <div className={styles.page}>
+        <PortfolioSkeleton message="Portfolio" sub="Checking your plan…" />
+      </div>
+    );
+  }
+
+  if (!isNerd) {
+    return (
+      <div className={styles.page}>
+        <PortfolioPaywall signedIn={!!user} />
+      </div>
+    );
+  }
+
   return (
     <>
       {/* Tabs bar */}
@@ -267,24 +299,25 @@ export function PortfolioDashboard() {
             <span className={styles.pulseDot} />
             {liveLabel}
           </span>
-          {brokerConnected ? (
-            <span className={styles.brokerStatus} title={brokerStatusLabel}>
-              <span className={styles.brokerStatusDot} />
-              {brokerStatusLabel}
-              <span className={styles.betaTag}>Beta</span>
-            </span>
-          ) : (
-            <button
-              className={`${styles.btn} ${styles.btnSm}`}
-              onClick={() => connectBroker()}
-              disabled={!user || connectingBroker || brokerStatusLoading}
-              title={!user ? "Sign in to connect" : "Open the SnapTrade broker picker"}
-            >
-              {connectingBroker ? "Connecting..." : "Connect broker"}
-              <span className={styles.betaTag}>Beta</span>
-            </button>
-          )}
-          {brokerConnected && (
+          {features.brokerage &&
+            (brokerConnected ? (
+              <span className={styles.brokerStatus} title={brokerStatusLabel}>
+                <span className={styles.brokerStatusDot} />
+                {brokerStatusLabel}
+                <span className={styles.betaTag}>Beta</span>
+              </span>
+            ) : (
+              <button
+                className={`${styles.btn} ${styles.btnSm}`}
+                onClick={() => connectBroker()}
+                disabled={!user || connectingBroker || brokerStatusLoading}
+                title={!user ? "Sign in to connect" : "Open the SnapTrade broker picker"}
+              >
+                {connectingBroker ? "Connecting..." : "Connect broker"}
+                <span className={styles.betaTag}>Beta</span>
+              </button>
+            ))}
+          {features.brokerage && brokerConnected && (
             <button
               className={`${styles.btn} ${styles.btnSm}`}
               onClick={disconnectBroker}
@@ -294,16 +327,18 @@ export function PortfolioDashboard() {
               {disconnectingBroker ? "Disconnecting..." : "Disconnect broker"}
             </button>
           )}
+          {features.aiImport && (
+            <button
+              className={`${styles.btn} ${styles.btnSm}`}
+              onClick={() => setImportOpen(true)}
+              disabled={!user}
+              title={!user ? "Sign in to import" : "Import or update positions"}
+            >
+              Import positions
+            </button>
+          )}
           <button
             className={`${styles.btn} ${styles.btnPrimary} ${styles.btnSm}`}
-            onClick={() => setImportOpen(true)}
-            disabled={!user}
-            title={!user ? "Sign in to import" : "Import or update positions"}
-          >
-            Import positions
-          </button>
-          <button
-            className={`${styles.btn} ${styles.btnSm}`}
             onClick={() => setNewPositionOpen(true)}
             disabled={!user}
             title={!user ? "Sign in to add positions" : "Add a new position"}
@@ -313,7 +348,7 @@ export function PortfolioDashboard() {
         </div>
       </div>
 
-      {importOpen && (
+      {features.aiImport && importOpen && (
         <ImportDialog
           onClose={() => setImportOpen(false)}
           onImported={handleImported}
@@ -321,7 +356,7 @@ export function PortfolioDashboard() {
       )}
 
       {newPositionOpen && (
-        <NewPositionDialog
+        <StrategyEntryDialog
           onClose={() => setNewPositionOpen(false)}
           onCreated={async () => {
             await refresh();
@@ -374,11 +409,14 @@ export function PortfolioDashboard() {
         ) : (
           <>
             {tab === "live" && (
-              <LivePositions
-                positions={positions}
-                onRefresh={refresh}
-                onOpenRepair={() => setTab("repair")}
-              />
+              <>
+                {!features.brokerage && <BrokerWaitlist />}
+                <LivePositions
+                  positions={positions}
+                  onRefresh={refresh}
+                  onOpenRepair={() => setTab("repair")}
+                />
+              </>
             )}
             {tab === "repair" && (
               <RepairLab positions={positions} chains={chains} />

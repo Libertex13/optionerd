@@ -1,5 +1,6 @@
 import type { PositionLeg, PositionStockLeg } from "./types";
 import type { ParsedPositionDraft } from "./importParser";
+import { inferPositionStrategy } from "@/lib/strategies/recognize";
 
 export interface ExtractedLeg {
   side: "long" | "short";
@@ -27,52 +28,16 @@ export interface ExtractionResult {
   notes?: string;
 }
 
+/**
+ * Re-exported for the import paths that already depend on this name.
+ * The implementation lives in @/lib/strategies/recognize — the one place
+ * strategy shapes are defined.
+ */
 export function inferStrategy(
   legs: PositionLeg[],
   stockLeg: PositionStockLeg | null = null,
 ): string {
-  if (legs.length === 0 && stockLeg) return "stock";
-  if (legs.length === 1) {
-    const l = legs[0];
-    if (stockLeg?.side === "long" && l.side === "short" && l.type === "call") {
-      return "covered-call";
-    }
-    return `${l.side}-${l.type}`;
-  }
-  const calls = legs.filter((l) => l.type === "call");
-  const puts = legs.filter((l) => l.type === "put");
-  const longs = legs.filter((l) => l.side === "long");
-  const shorts = legs.filter((l) => l.side === "short");
-  const expirations = new Set(legs.map((l) => l.expiration_date));
-  const strikes = new Set(legs.map((l) => l.strike));
-
-  if (legs.length === 2) {
-    if (
-      strikes.size === 1 &&
-      expirations.size === 2 &&
-      (calls.length === 2 || puts.length === 2) &&
-      longs.length === 1 &&
-      shorts.length === 1
-    ) {
-      return puts.length === 2 ? "put-calendar" : "call-calendar";
-    }
-    if (
-      expirations.size === 1 &&
-      (calls.length === 2 || puts.length === 2) &&
-      longs.length === 1 &&
-      shorts.length === 1
-    ) {
-      return puts.length === 2 ? "put-spread" : "call-spread";
-    }
-    if (calls.length === 1 && puts.length === 1) {
-      if (longs.length === 2) return "long-straddle";
-      if (shorts.length === 2) return "short-straddle";
-    }
-  }
-  if (legs.length === 4 && calls.length === 2 && puts.length === 2) {
-    return "iron-condor";
-  }
-  return "custom";
+  return inferPositionStrategy(legs, stockLeg);
 }
 
 export function toParsedDraft(p: ExtractedPosition): ParsedPositionDraft {

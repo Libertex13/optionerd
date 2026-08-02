@@ -67,6 +67,7 @@ export function TickerSearch({ onSelect, selectedTicker }: TickerSearchProps) {
     <div ref={containerRef} className="relative">
       <Input
         type="text"
+        aria-label="Ticker"
         placeholder="Search ticker (AAPL, TSLA, NVDA)..."
         value={query}
         onChange={(e) => handleInputChange(e.target.value)}

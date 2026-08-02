@@ -8,7 +8,7 @@ export function Footer() {
           <div className="font-mono text-xs text-muted-foreground">
             &copy; {new Date().getFullYear()} optionerd.com
           </div>
-          <nav className="flex gap-4 font-mono text-xs text-muted-foreground">
+          <nav className="flex flex-wrap justify-center gap-x-4 gap-y-2 font-mono text-xs text-muted-foreground">
             <Link href="/calculator/long-call" className="hover:text-foreground transition-colors">
               Long Call
             </Link>

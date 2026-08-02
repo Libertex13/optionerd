@@ -20,6 +20,7 @@ import { MixedExpiryScenarioPanel } from "./MixedExpiryScenarioPanel";
 import { SavePositionButton } from "./SavePositionButton";
 import { SaveTradeButton } from "./SaveTradeButton";
 import { ShareTradeButton } from "./ShareTradeButton";
+import { features } from "@/lib/features";
 import { TemplateStrip } from "./TemplateStrip";
 import { TimeSlider } from "./TimeSlider";
 import { MaxPainDisplay } from "./MaxPainDisplay";
@@ -1405,20 +1406,24 @@ export function OptionsCalculator({
                         stockLeg={tradeStockLeg}
                         className="flex-1 min-w-16"
                       />
-                      <SavePositionButton
-                        ticker={chain.ticker}
-                        underlyingPrice={chain.underlyingPrice}
-                        legs={tradeLegs}
-                        stockLeg={tradeStockLeg}
-                        className="flex-1 min-w-16"
-                      />
-                      <SaveTradeButton
-                        ticker={chain.ticker}
-                        underlyingPrice={chain.underlyingPrice}
-                        legs={tradeLegs}
-                        stockLeg={tradeStockLeg}
-                        className="flex-1 min-w-16"
-                      />
+                      {features.portfolio && (
+                        <SavePositionButton
+                          ticker={chain.ticker}
+                          underlyingPrice={chain.underlyingPrice}
+                          legs={tradeLegs}
+                          stockLeg={tradeStockLeg}
+                          className="flex-1 min-w-16"
+                        />
+                      )}
+                      {features.savedTrades && (
+                        <SaveTradeButton
+                          ticker={chain.ticker}
+                          underlyingPrice={chain.underlyingPrice}
+                          legs={tradeLegs}
+                          stockLeg={tradeStockLeg}
+                          className="flex-1 min-w-16"
+                        />
+                      )}
                     </>
                   )}
                 </div>

@@ -10,19 +10,13 @@ import {
   STRIPE_NERD_YEARLY_LINK,
 } from "@/lib/stripe/config";
 
-const MONTHLY = 29;
-const ANNUAL = 290;
-const ANNUAL_MONTHLY = ANNUAL / 12;
-const SAVE_PCT = Math.round((1 - ANNUAL_MONTHLY / MONTHLY) * 100);
-
-const NERD_FEATURES = [
-  "Unlimited saved trades",
-  "Max pain analysis",
-  "Brokerage portfolio import",
-  "AI portfolio analysis",
-  "Position repair suggestions",
-  "Best structure suggestions",
-];
+import {
+  NERD_ANNUAL as ANNUAL,
+  NERD_ANNUAL_MONTHLY as ANNUAL_MONTHLY,
+  NERD_HIGHLIGHTS as NERD_FEATURES,
+  NERD_MONTHLY as MONTHLY,
+  NERD_SAVE_PCT as SAVE_PCT,
+} from "@/lib/billing/plan-copy";
 
 interface UpgradePromptProps {
   open: boolean;

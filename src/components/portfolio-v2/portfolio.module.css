@@ -1865,3 +1865,355 @@
   }
   .posRowDelete { opacity: 1; }
 }
+
+/* ---------------------------------------------------------------
+   Strategy entry dialog — mobile first, widening at 480px
+   --------------------------------------------------------------- */
+.seStack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.seField {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.seBlurb {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted-foreground);
+}
+.seSectionLabel {
+  margin: 18px 0 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.seGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+.sePreview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--muted, transparent);
+}
+.sePreviewRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.seTagLong,
+.seTagShort {
+  flex: none;
+  min-width: 42px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: center;
+}
+.seTagLong {
+  color: var(--pos, #16a34a);
+  border: 1px solid currentColor;
+}
+.seTagShort {
+  color: var(--neg, #dc2626);
+  border: 1px solid currentColor;
+}
+
+@media (min-width: 480px) {
+  /* Only the repeated number inputs pair up; the identity fields stay stacked
+     so the strategy blurb sits directly under its dropdown. */
+  .seGrid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* ---------------------------------------------------------------
+   Repair Lab — ranked candidates, mobile first
+   --------------------------------------------------------------- */
+.rlEmpty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.rlCampaigns {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.rlCampaign {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.rlCampaignSub {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.rlFilters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.rlFilters .npdInput { width: auto; min-width: 140px; margin-top: 0; }
+.rlToggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.rlList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.rlCard {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.rlCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rlCardHead:hover { background: var(--muted, transparent); }
+.rlCardTitleWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.rlFamily {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.rlTicker {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rlCardTitle {
+  font-size: 13px;
+  flex: 1 1 100%;
+}
+.rlCredit { color: var(--pos, #16a34a); font-family: var(--font-mono), ui-monospace, monospace; font-size: 13px; }
+.rlDebit { color: var(--neg, #dc2626); font-family: var(--font-mono), ui-monospace, monospace; font-size: 13px; }
+.rlMetrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 0 12px 10px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.rlDetail {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}
+.rlRationale {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rlActions,
+.rlWarnings {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.rlActions { font-family: var(--font-mono), ui-monospace, monospace; }
+.rlWarnings { margin-top: 10px; color: var(--neg, #dc2626); }
+
+@media (min-width: 640px) {
+  .rlCampaigns { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .rlCardTitle { flex: 1 1 auto; }
+}
+
+/* ---------------------------------------------------------------
+   Broker waitlist — stands in for the connect button until sync ships
+   --------------------------------------------------------------- */
+.bwPanel {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+  background: color-mix(in oklch, var(--foreground) 3%, var(--card));
+}
+.bwCopy {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted-foreground);
+  margin-bottom: 10px;
+}
+.bwCopy strong { color: var(--foreground); font-weight: 600; }
+.bwRow {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bwRow .npdInput { margin-top: 0; }
+.bwThanks {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 560px) {
+  .bwRow { flex-direction: row; align-items: center; }
+  .bwRow .npdInput { flex: 1 1 auto; min-width: 0; }
+  .bwRow .btn { flex: none; }
+}
+
+/* TickerSearch is Tailwind-styled; this just gives it the field's top spacing. */
+.seSearch { margin-top: 4px; }
+
+/* ---------------------------------------------------------------
+   Portfolio paywall — the page-level gate, mobile first
+   --------------------------------------------------------------- */
+.pwWrap {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 8px 0 24px;
+}
+.pwHead { margin-bottom: 24px; }
+.pwLock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.pwTitle {
+  margin: 12px 0 8px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.pwLede {
+  margin: 0;
+  max-width: 46ch;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--muted-foreground);
+}
+.pwGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.pwCard {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 14px;
+}
+.pwCardTitle {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pwCardBody {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--muted-foreground);
+}
+.pwSample {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 20px;
+}
+.pwSampleLabel {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklch, var(--foreground) 4%, var(--card));
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.pwTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+.pwTable th {
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+}
+.pwTable td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.pwTable tr:last-child td { border-bottom: 0; }
+.pwCta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+.pwPrice {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+
+@media (min-width: 640px) {
+  .pwGrid { grid-template-columns: repeat(3, 1fr); }
+  .pwTitle { font-size: 26px; }
+  .pwCta { flex-direction: row; align-items: center; gap: 16px; }
+}

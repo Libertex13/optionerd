@@ -6,7 +6,7 @@ const COPY: Record<Variant, string> = {
   calculator:
     "Calculations are theoretical projections from standard pricing models (Black-Scholes), not predictions. Real fills, slippage, dividends, and volatility shifts will cause outcomes to differ. Not investment advice.",
   portfolio:
-    "Portfolio data is sourced via a read-only brokerage connection and is based on delayed market quotes. optionerd does not place orders or modify positions. Analytics are informational, not investment advice.",
+    "Positions are entered by you and marked against delayed market quotes. optionerd does not connect to your broker, place orders, or modify positions. Analytics are informational, not investment advice.",
   scenario:
     "Scenarios are illustrative model output, not forecasts or recommendations. Past performance does not guarantee future results.",
 };

@@ -3,13 +3,14 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import { features } from "@/lib/features";
 
 const links = [
   { href: "/calculator/long-call", label: "Long Call" },
   { href: "/calculator/long-put", label: "Long Put" },
   { href: "/calculator/covered-call", label: "Covered Call" },
-  { href: "/portfolio", label: "Portfolio" },
-  { href: "/pricing", label: "Pricing" },
+  ...(features.portfolio ? [{ href: "/portfolio", label: "Portfolio" }] : []),
+  ...(features.pricing ? [{ href: "/pricing", label: "Pricing" }] : []),
 ];
 
 export function MobileNav() {

@@ -110,6 +110,12 @@ describe("portfolio/pricing", () => {
   });
 
   it("uses actual structure math for labels instead of canned templates", () => {
+    // popLabel needs positive time to expiry, so this one is pinned relative to
+    // today rather than to a literal date that goes stale.
+    const expiry = new Date(Date.now() + 49 * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+
     const position: PortfolioPosition = {
       id: "pos-2",
       state: "open",
@@ -127,7 +133,7 @@ describe("portfolio/pricing", () => {
           p: 5,
           q: 1,
           iv: 0.2,
-          exp: "2026-06-19",
+          exp: expiry,
         },
       ],
       stockLeg: null,

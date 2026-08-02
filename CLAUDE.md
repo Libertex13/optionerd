@@ -171,16 +171,15 @@ The goal is to get a **single functional page live on Vercel** as fast as possib
 
 ---
 
-## SEO Strategy
+## Search & Distribution Strategy
 
-This is an SEO-first product. Every architectural decision should consider search visibility.
+This was initially conceived as an SEO-first product, and search visibility is still worth considering in architectural decisions — but the primary channel is an open question, not a settled one. Paid acquisition, community, and non-Google search are all live alternatives. See **Market & Constraint Model** below for what's been learned about channel viability; treat that section as the current read and this one as the original plan.
 
-### Target Keywords (by priority):
-1. **Head terms** (KD 40-50, long-term targets): "options profit calculator" (22K vol), "options calculator" (12K vol)
-2. **Mid-tail** (KD 20-35, medium-term): "option value calculator" (1.3K), "long call option calculator" (1K), "option greeks calculator" (320), "covered call option calculator" (260), "option spread calculator" (140)
-3. **Long-tail** (KD 0-15, immediate wins): "option credit spread calculator" (110), "straddle option calculator" (50), "iron condor calculator", "bull call spread calculator"
+### Target Keywords:
+The original keyword thesis centred on buyer-side calculator terms — "options profit calculator" and "options calculator" as long-term head terms, with strategy-specific calculator pages ("option value calculator", "covered call option calculator", "iron condor calculator", "credit spread calculator") as nearer-term targets. That cluster may still be worth owning, but volumes, difficulty, and the assumption that these terms represent the addressable market should all be re-checked before committing effort. Pull fresh numbers rather than trusting any figure recorded here.
 
 ### SEO Implementation:
+These practices are worth following for whatever pages get built, regardless of which channel ends up primary:
 - Each strategy calculator page targets a specific keyword
 - URL structure: `/calculator/[strategy-slug]`
 - Each page has unique `<title>`, `<meta description>`, `<h1>` optimized for its target keyword
@@ -308,6 +307,38 @@ In order of priority:
 6. `src/components/calculator/OptionLegInput.tsx` — input form for a single leg
 7. `src/app/page.tsx` — landing page with embedded calculator
 8. `src/app/calculator/[strategy]/page.tsx` — strategy-specific SEO pages
+
+---
+
+## Market & Constraint Model
+
+Structural facts about how this market and its data supply chain work. Written to stay true — no prices, competitor names, or traffic figures, so this section should not need routine updating.
+
+### Options data economics
+- Real-time US options quotes are gated by **OPRA per-subscriber licensing**, not by vendor pricing. The feed itself is affordable; the per-user display fees and the monthly user-reporting obligation are not. A consumer product showing real-time quotes carries a four-figure monthly floor before its first user.
+- Data delayed 15+ minutes is **exempt from OPRA per-user fees**. This is why nearly every consumer options tool is delayed. Delayed is the correct tier here — not a compromise.
+- The expensive field is the **quote (bid/ask)**, not the greeks. Cheap vendor tiers routinely sell delayed greeks and IV while withholding quotes entirely, jumping straight from "not included" to real-time. Always verify quote availability per tier before assuming a plan is usable.
+- **The bid is the product** for a premium seller. Any yield or return figure derived from last-trade or theoretical value is fiction on illiquid contracts — which is most contracts.
+- Most option contracts don't trade every day, so last-trade prices look stale even on a healthy feed. Never build seller-facing numbers on last trade.
+
+### Cost structure determines product shape
+- **Position trackers** borrow each user's own broker entitlement via broker sync. Marginal data cost per user is near zero and there is no OPRA exposure. This is why that category is cheap and crowded.
+- **Screeners** must license market-wide data with no user entitlement to borrow. That cost is why they are priced several times higher. The price gap between the two categories is a cost-structure difference, not a willingness-to-pay difference.
+- Any market-wide scan should run against a **bounded universe of liquid optionable names**, not the full market. Full-market scanning is the expensive, rate-limit-fragile path, and the restriction is invisible to users.
+
+### Demand and channel
+- Search demand follows **outcomes, not mechanisms**. People search for income, not for the name of a tool category. Tool-category keyword volume measures how many people know the category's name — not how large the audience is.
+- **Free-calculator intent and paying intent are different populations.** High-volume calculator traffic skews toward people who want a free tool; the terms signalling willingness to pay carry little volume. A paid product needs a bridge between the two, not a better keyword.
+- Google is structurally hostile to young, low-authority finance (YMYL) domains and can remove hard-won traction in a single core update. **Do not build a plan whose survival depends on Google.**
+- Bing/DuckDuckGo/Yahoo and AI assistants are a proven, far less contested channel in this niche. Treat them as the baseline and Google as upside.
+
+### The one validated pattern
+Take income data that official sources present in scattered or awkward form, organize it around a **recurring calendar event**, and rank where competition is thin. This produces returning, date-driven traffic. Prefer product ideas that share this shape.
+
+### Positioning guardrails
+- The moat is **judgment, not feature count**. Bookkeeping — recording what already happened — is commoditized. Decisions (what to do, and when) are not.
+- Build for the developer's own trading, but every feature must pass *"would another premium seller pay for this?"* Building for oneself is a valid hedge against uncertain demand; it is not a substitute for validation.
+- **Data correctness is existential, not polish.** In a finance tool a wrong number churns a user before the first invoice — so paid traffic must never point at a surface whose numbers aren't trustworthy.
 
 ---
 
