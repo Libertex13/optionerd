@@ -37,8 +37,6 @@ export const features = {
   aiImport: flag(process.env.NEXT_PUBLIC_ENABLE_AI_IMPORT, false),
   /** Repair Lab — still renders mock narration copy, keep dark until wired. */
   repairLab: flag(process.env.NEXT_PUBLIC_ENABLE_REPAIR_LAB),
-  /** Scenario player on the strategy calculator pages. */
-  scenarios: flag(process.env.NEXT_PUBLIC_ENABLE_SCENARIOS),
   /** Saved trades list and detail pages. */
   savedTrades: flag(process.env.NEXT_PUBLIC_ENABLE_SAVED_TRADES),
   /**

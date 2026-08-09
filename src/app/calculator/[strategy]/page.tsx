@@ -8,7 +8,6 @@ import {
 import { strategyTemplates } from "@/lib/strategies/templates";
 import { getScenariosForStrategy } from "@/lib/scenarios/registry";
 import { ScenarioPlayer } from "@/components/scenarios/ScenarioPlayer";
-import { features } from "@/lib/features";
 import { DisclaimerNote } from "@/components/shared/DisclaimerNote";
 import { Separator } from "@/components/ui/separator";
 import Link from "next/link";
@@ -57,10 +56,10 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
   }
 
   const scenarios = getScenariosForStrategy(def.slug);
-  const showScenario = features.scenarios && scenarios.length > 0;
+  const showScenario = scenarios.length > 0;
 
-  // Numbered in sequence so the page still reads 01 · 02 · 03 when the
-  // scenario section is off.
+  // Numbered in sequence so the page still reads 01 · 02 · 03 for strategies
+  // that don't have a scenario yet.
   const section = {
     calculator: "01",
     scenario: "02",
