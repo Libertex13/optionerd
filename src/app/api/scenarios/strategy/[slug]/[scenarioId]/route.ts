@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { matchesReview } from "@/lib/scenarios/review";
 import { getScenariosForStrategy } from "@/lib/scenarios/registry";
 import {
   getHistoricalOption,
@@ -36,6 +37,10 @@ export async function GET(
       ),
     ]);
 
+    if (!matchesReview({ config: cfg, underlying, legPrices })) {
+      throw new Error("Missing or changed historical prices");
+    }
+
     return NextResponse.json(
       {
         config: cfg,
@@ -53,8 +58,8 @@ export async function GET(
     const detail = error instanceof Error ? error.message : String(error);
     console.error("Scenario data error:", detail);
     return NextResponse.json(
-      { error: "Failed to fetch scenario data", detail },
-      { status: 500 },
+      { error: "Historical example unavailable" },
+      { status: 503 },
     );
   }
 }

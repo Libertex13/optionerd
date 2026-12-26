@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { Pencil, Plus, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -12,6 +12,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
+import { manualChain, manualContract } from "@/lib/pricing/manual";
+import { PriceField } from "@/components/calculator/PriceField";
+import { track } from "@/lib/analytics";
 import { TickerSearch } from "./TickerSearch";
 import { PayoffDiagram } from "./PayoffDiagram";
 import { PnLHeatmap } from "./PnLHeatmap";
@@ -31,6 +34,7 @@ import { priceOption } from "@/lib/pricing/black-scholes";
 import { calculateGreeks } from "@/lib/pricing/greeks";
 import {
   classifyUpperTailRisk,
+  expiryAnalysisPoints,
   calculateStrategyProfitLossAtDate,
   generatePayoffAtExpiry,
   generatePayoffAtDate,
@@ -95,7 +99,7 @@ const mockMaxPainExpirations: OptionChainExpiry[] = [
 ];
 
 function fallbackDaysToExpiry(expirationDate: string): number {
-  const diffMs = new Date(`${expirationDate}T23:59:59.999Z`).getTime() - Date.now();
+  const diffMs = Date.parse(expirationDate) - Date.parse(new Date().toISOString().slice(0, 10));
   if (!Number.isFinite(diffMs)) {
     return 0;
   }
@@ -118,6 +122,7 @@ interface SelectedLeg {
   optionType: OptionType;
   positionType: PositionType;
   premium: number;
+  entered?: boolean;
   quantity: number;
 }
 
@@ -183,6 +188,16 @@ export function OptionsCalculator({
   }, [savedTrade]);
   const effectiveSavedTrade = savedTrade ?? sharedFromUrl;
 
+  const edited = useRef(false);
+  const onEdit = () => {
+    if (!edited.current) track("Calculator edited");
+    edited.current = true;
+  };
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  const [selectedSymbol, setSelectedSymbol] = useState("");
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTemplate, setManualTemplate] = useState(defaultTemplate);
   const [chain, setChain] = useState<OptionChain | null>(null);
   const [isLoadingChain, setIsLoadingChain] = useState(false);
   const [chainError, setChainError] = useState<string | null>(null);
@@ -232,7 +247,6 @@ export function OptionsCalculator({
       oType: OptionType,
     ) => {
       if (contract.mid > 0) return contract.mid;
-      if (contract.last > 0) return contract.last;
       const dte =
         chainData.expirations.find((e) => e.expirationDate === expiry)
           ?.daysToExpiry ?? fallbackDaysToExpiry(expiry);
@@ -247,7 +261,7 @@ export function OptionsCalculator({
         volatility: contract.impliedVolatility || 0.3,
         optionType: oType,
       });
-      return pricing.price;
+      return Math.max(0, Math.round(pricing.price * 100) / 100);
     },
     [],
   );
@@ -278,168 +292,130 @@ export function OptionsCalculator({
       : data.expirations[0];
   };
 
-  const handleTickerSelect = async (ticker: string, name?: string) => {
+  function loadTemplate(data: OptionChain, slug: string) {
+    const template = strategyTemplates[slug];
+    const expiry = getDefaultExpiry(data);
+    if (!template || !expiry) return false;
+    const selected: SelectedLeg[] = [];
+    const strikes = new Map<number, number>();
+    for (const leg of template.legs) {
+      const contracts = leg.type === "call" ? expiry.calls : expiry.puts;
+      if (!contracts.length) break;
+      const scale = data.manual ? Math.min(1, data.underlyingPrice / 100) : 1;
+      const target = data.underlyingPrice + leg.strikeOffset * scale;
+      const contract = contracts.reduce((best, c) =>
+        Math.abs(c.strikePrice - target) < Math.abs(best.strikePrice - target) ? c : best);
+      if (strikes.has(leg.strikeOffset) && strikes.get(leg.strikeOffset) !== contract.strikePrice) break;
+      strikes.set(leg.strikeOffset, contract.strikePrice);
+      selected.push(makeLeg(contract, leg.type, leg.side, data, expiry.expirationDate, leg.quantity));
+    }
+    // Never label a partial strategy or a spread with identical strikes as complete.
+    if (selected.length !== template.legs.length || new Set(strikes.values()).size !== strikes.size) {
+      setManualTemplate(slug);
+      setChainError("These strikes cannot form the selected strategy. Enter prices manually.");
+      setManualOpen(true);
+      return false;
+    }
+    setChainError(null);
+    setManualOpen(false);
+    setLegs(selected);
+    setActiveLegIndex(0);
+    setQtyInput(String(selected[0].quantity));
+    setStockLeg(template.includeStock ? { positionType: "long", quantity: 100, entryPrice: data.underlyingPrice } : null);
+    setStockQtyInput(template.includeStock ? "100" : "");
+    setStockPriceInput(template.includeStock ? data.underlyingPrice.toFixed(2) : "");
+    setActiveTemplate(slug);
+    return true;
+  }
+
+  const handleTickerSelect = async (ticker: string, name?: string, manualPrice?: number) => {
+    request.current?.abort();
+    edited.current = false;
+    const controller = new AbortController();
+    request.current = controller;
+    setChain(null);
+    setActiveTemplate(null);
+    setPriceTarget("");
+    setManualOpen(false);
+    setSelectedSymbol(ticker);
+    if (manualPrice === undefined) setManualTemplate(defaultTemplate);
+    setQtyInput("1");
     setIsLoadingChain(true);
     setChainError(null);
     setCompanyName(name ?? null);
     setLegs([]);
-    switchToLeg(0);
-
+    setStockLeg(null);
+    setActiveLegIndex(0);
     try {
-      const response = await fetch(`/api/options/chain?ticker=${ticker}`);
-      if (!response.ok) throw new Error("Failed to fetch options chain");
-
-      const data: OptionChain = await response.json();
+      let data: OptionChain;
+      if (manualPrice !== undefined) {
+        data = manualChain(ticker, manualPrice);
+      } else {
+        const response = await fetch(`/api/options/chain?ticker=${encodeURIComponent(ticker)}`, {
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(16_000)]),
+        });
+        if (!response.ok) throw new Error("Chain unavailable");
+        data = await response.json();
+        if (controller.signal.aborted) return;
+        if (!(data.underlyingPrice > 0) || !data.expirations?.length) throw new Error("Invalid chain");
+      }
       setChain(data);
 
-      // Auto-populate stock leg for covered strategies
-      if (includeStockLeg) {
-        setStockLeg({ positionType: "long", quantity: 100, entryPrice: data.underlyingPrice });
-        setStockQtyInput("100");
-        setStockPriceInput(data.underlyingPrice.toFixed(2));
-      } else {
-        setStockLeg(null);
-        setStockQtyInput("");
-        setStockPriceInput("");
-      }
-
-      // If a default template is set (from strategy page), apply it after chain loads
-      if (defaultTemplate && strategyTemplates[defaultTemplate]) {
-        const tpl = strategyTemplates[defaultTemplate];
-        const expiry = getDefaultExpiry(data);
-        if (expiry) {
-          const newLegs: SelectedLeg[] = [];
-          for (const tplLeg of tpl.legs) {
-            const targetStrike = data.underlyingPrice + tplLeg.strikeOffset;
-            const expiryData = data.expirations.find(
-              (e) => e.expirationDate === expiry.expirationDate,
-            );
-            if (!expiryData) continue;
-            const contracts =
-              tplLeg.type === "call" ? expiryData.calls : expiryData.puts;
-            if (contracts.length === 0) continue;
-            const contract = contracts.reduce((closest, c) =>
-              Math.abs(c.strikePrice - targetStrike) <
-              Math.abs(closest.strikePrice - targetStrike)
-                ? c
-                : closest,
-            );
-            newLegs.push(
-              makeLeg(contract, tplLeg.type, tplLeg.side, data, expiry.expirationDate, tplLeg.quantity),
-            );
-          }
-          if (newLegs.length > 0) {
-            setLegs(newLegs);
-            setActiveLegIndex(0);
-            setQtyInput(String(newLegs[0].quantity));
-          }
-          if (tpl.includeStock) {
-            setStockLeg({ positionType: "long", quantity: 100, entryPrice: data.underlyingPrice });
-            setStockQtyInput("100");
-            setStockPriceInput(data.underlyingPrice.toFixed(2));
-          }
-          setActiveTemplate(defaultTemplate);
-        }
+      const template = data.manual ? manualTemplate : defaultTemplate;
+      if (template && strategyTemplates[template]) {
+        if (!loadTemplate(data, template)) return;
       } else {
         const expiry = getDefaultExpiry(data);
-        if (expiry) {
-          const atm = findAtmContract(
-            data,
-            expiry.expirationDate,
-            defaultOptionType,
-          );
-          if (atm) {
-            setLegs([
-              makeLeg(
-                atm,
-                defaultOptionType,
-                defaultPositionType,
-                data,
-                expiry.expirationDate,
-                1,
-              ),
-            ]);
-          }
-        }
+        const atm = expiry && findAtmContract(data, expiry.expirationDate, defaultOptionType);
+        if (!atm) throw new Error("Missing contracts");
+        setLegs([makeLeg(atm, defaultOptionType, defaultPositionType, data, atm.expirationDate)]);
+        setStockLeg(includeStockLeg ? { positionType: "long", quantity: 100, entryPrice: data.underlyingPrice } : null);
+        setStockQtyInput(includeStockLeg ? "100" : "");
+        setStockPriceInput(includeStockLeg ? data.underlyingPrice.toFixed(2) : "");
       }
+      track("Calculator loaded", data.manual ? "manual" : data.modelReferenceDate ? "model" : data.quoteSource);
     } catch {
-      setChainError("Could not load options chain. Please try another ticker.");
+      if (controller.signal.aborted) return;
+      setChain(null);
+      setChainError(`Options data unavailable for ${ticker}. Enter your own prices or search again.`);
+      setManualOpen(true);
+      track("Chain unavailable");
     } finally {
-      setIsLoadingChain(false);
+      if (!controller.signal.aborted) setIsLoadingChain(false);
     }
   };
 
-  // Auto-load a saved or URL-shared trade on mount
-  const [savedTradeLoaded, setSavedTradeLoaded] = useState(false);
+  // Restore exact snapshot terms even when contracts are no longer listed.
   useEffect(() => {
-    if (!effectiveSavedTrade || savedTradeLoaded) return;
-    setSavedTradeLoaded(true);
+    if (!effectiveSavedTrade) return;
+    const { ticker, underlyingPrice, legs, stock_leg: stock } = effectiveSavedTrade;
+    if (!(underlyingPrice > 0) || !legs.length) return;
+    const restored = legs.map((leg, index) => ({
+      id: `saved-${index}`,
+      contract: manualContract(ticker, leg.expiration_date, leg.strike_price, leg.option_type, leg.implied_volatility || 0.3),
+      optionType: leg.option_type, positionType: leg.position_type,
+      quantity: leg.quantity, premium: leg.premium, entered: true,
+    }));
+    setChain(manualChain(ticker, underlyingPrice));
+    setSelectedSymbol(ticker);
+    setLegs(restored);
+    setActiveLegIndex(0);
+    setQtyInput(String(legs[0].quantity));
+    setStockLeg(stock ? { positionType: stock.position_type, quantity: stock.quantity, entryPrice: stock.entry_price } : null);
+    setStockQtyInput(stock ? String(stock.quantity) : "");
+    setStockPriceInput(stock ? stock.entry_price.toFixed(2) : "");
+    if (sharedFromUrl) track("Shared trade opened");
+  }, [effectiveSavedTrade, sharedFromUrl]);
 
-    (async () => {
-      setIsLoadingChain(true);
-      setChainError(null);
-
-      try {
-        const response = await fetch(`/api/options/chain?ticker=${effectiveSavedTrade.ticker}`);
-        if (!response.ok) throw new Error("Failed to fetch options chain");
-
-        const data: OptionChain = await response.json();
-        setChain(data);
-
-        // Match saved legs to live chain contracts
-        const newLegs: SelectedLeg[] = [];
-        for (const savedLeg of effectiveSavedTrade.legs) {
-          const expiryData = data.expirations.find(
-            (e) => e.expirationDate === savedLeg.expiration_date,
-          );
-          if (!expiryData) {
-            // Expiry no longer available — find closest
-            const closest = data.expirations.reduce((best, e) =>
-              Math.abs(new Date(e.expirationDate).getTime() - new Date(savedLeg.expiration_date).getTime()) <
-              Math.abs(new Date(best.expirationDate).getTime() - new Date(savedLeg.expiration_date).getTime())
-                ? e : best,
-            );
-            if (!closest) continue;
-            const contracts = savedLeg.option_type === "call" ? closest.calls : closest.puts;
-            const contract = contracts.reduce((best, c) =>
-              Math.abs(c.strikePrice - savedLeg.strike_price) < Math.abs(best.strikePrice - savedLeg.strike_price)
-                ? c : best,
-            );
-            newLegs.push(makeLeg(contract, savedLeg.option_type, savedLeg.position_type, data, closest.expirationDate, savedLeg.quantity));
-          } else {
-            const contracts = savedLeg.option_type === "call" ? expiryData.calls : expiryData.puts;
-            // Find exact strike or closest
-            const contract = contracts.reduce((best, c) =>
-              Math.abs(c.strikePrice - savedLeg.strike_price) < Math.abs(best.strikePrice - savedLeg.strike_price)
-                ? c : best,
-            );
-            newLegs.push(makeLeg(contract, savedLeg.option_type, savedLeg.position_type, data, expiryData.expirationDate, savedLeg.quantity));
-          }
-        }
-
-        if (newLegs.length > 0) {
-          setLegs(newLegs);
-          setActiveLegIndex(0);
-          setQtyInput(String(newLegs[0].quantity));
-        }
-
-        // Restore stock leg
-        if (effectiveSavedTrade.stock_leg) {
-          setStockLeg({
-            positionType: effectiveSavedTrade.stock_leg.position_type,
-            quantity: effectiveSavedTrade.stock_leg.quantity,
-            entryPrice: effectiveSavedTrade.stock_leg.entry_price,
-          });
-          setStockQtyInput(String(effectiveSavedTrade.stock_leg.quantity));
-          setStockPriceInput(effectiveSavedTrade.stock_leg.entry_price.toFixed(2));
-        }
-      } catch {
-        setChainError("Could not load options chain for saved trade.");
-      } finally {
-        setIsLoadingChain(false);
-      }
-    })();
-  }, [effectiveSavedTrade, savedTradeLoaded, makeLeg]);
+  const editActiveLeg = (change: Partial<OptionContract>, price?: number) => {
+    if (!chain || !activeLeg) return;
+    const contract = { ...activeLeg.contract, ...change };
+    const entered = price !== undefined || activeLeg.entered;
+    const premium = entered ? price ?? activeLeg.premium :
+      getPremium(contract, chain, contract.expirationDate, contract.optionType);
+    setLegs(prev => prev.map((leg, i) => i === activeLegIndex
+      ? { ...leg, contract, optionType: contract.optionType, premium, entered } : leg));
+  };
 
   // All dropdown handlers update the ACTIVE leg
   const handleExpiryChange = (expiry: string) => {
@@ -462,6 +438,10 @@ export function OptionsCalculator({
 
   const handleOptionTypeChange = (type: OptionType) => {
     if (!chain || !activeLeg) return;
+    if (chain.manual) {
+      editActiveLeg({ optionType: type });
+      return;
+    }
     const expiry = activeLeg.contract.expirationDate;
     const atm = findAtmContract(chain, expiry, type);
     if (atm) {
@@ -532,91 +512,24 @@ export function OptionsCalculator({
     if (!expiry) return;
     const atm = findAtmContract(chain, expiry.expirationDate, "call");
     if (!atm) return;
+    setActiveTemplate(null);
     const newLeg = makeLeg(atm, "call", "long", chain, expiry.expirationDate, 1);
     setLegs((prev) => [...prev, newLeg]);
     switchToLeg(legs.length); // select the new leg
   };
 
-  const applyTemplate = useCallback(
-    (templateSlug: string) => {
-      if (!chain) return;
-      if (!templateSlug) {
-        setActiveTemplate(null);
-        return;
-      }
-      const tpl = strategyTemplates[templateSlug];
-      if (!tpl) return;
-
-      const expiry = getDefaultExpiry(chain);
-      if (!expiry) return;
-
-      // Build legs from template
-      const newLegs: SelectedLeg[] = [];
-      for (const tplLeg of tpl.legs) {
-        const targetStrike = chain.underlyingPrice + tplLeg.strikeOffset;
-        const expiryData = chain.expirations.find(
-          (e) => e.expirationDate === expiry.expirationDate,
-        );
-        if (!expiryData) continue;
-
-        const contracts =
-          tplLeg.type === "call" ? expiryData.calls : expiryData.puts;
-        if (contracts.length === 0) continue;
-
-        // Find closest strike to target
-        const contract = contracts.reduce((closest, c) =>
-          Math.abs(c.strikePrice - targetStrike) <
-          Math.abs(closest.strikePrice - targetStrike)
-            ? c
-            : closest,
-        );
-
-        newLegs.push(
-          makeLeg(
-            contract,
-            tplLeg.type,
-            tplLeg.side,
-            chain,
-            expiry.expirationDate,
-            tplLeg.quantity,
-          ),
-        );
-      }
-
-      if (newLegs.length > 0) {
-        setLegs(newLegs);
-        setActiveLegIndex(0);
-        setQtyInput(String(newLegs[0].quantity));
-      }
-
-      // Handle stock leg
-      if (tpl.includeStock) {
-        setStockLeg({
-          positionType: "long",
-          quantity: 100,
-          entryPrice: chain.underlyingPrice,
-        });
-        setStockQtyInput("100");
-        setStockPriceInput(chain.underlyingPrice.toFixed(2));
-      } else {
-        setStockLeg(null);
-        setStockQtyInput("");
-        setStockPriceInput("");
-      }
-
-      setActiveTemplate(templateSlug);
-    },
-    [chain, makeLeg],
-  );
+  const applyTemplate = (slug: string) => {
+    if (!slug) setActiveTemplate(null);
+    else if (chain) loadTemplate(chain, slug);
+  };
 
   const removeLeg = (index: number) => {
-    setLegs((prev) => prev.filter((_, i) => i !== index));
-    // Adjust active index
-    if (activeLegIndex >= legs.length - 1) {
-      switchToLeg(Math.max(0, legs.length - 2));
-    } else if (index < activeLegIndex) {
-      switchToLeg(activeLegIndex - 1);
-    }
+    setActiveTemplate(null);
+    const remaining = legs.filter((_, i) => i !== index);
+    const next = index <= activeLegIndex ? Math.max(0, activeLegIndex - 1) : activeLegIndex;
+    setLegs(remaining);
+    setActiveLegIndex(next);
+    setQtyInput(String(remaining[next]?.quantity ?? 1));
   };
 
   // Derived values for the active leg's dropdowns
@@ -726,13 +639,15 @@ export function OptionsCalculator({
             DEFAULT_RISK_FREE_RATE,
           )
         : generatePayoffAtExpiry(allLegs, chain.underlyingPrice);
-      const breakEvens = findBreakEvenPoints(payoff);
+      // The visible chart can omit zero, strikes and far-away break-evens.
+      const analysis = mixedExpiry ? payoff : expiryAnalysisPoints(allLegs, payoff);
+      const breakEvens = findBreakEvenPoints(analysis);
       const {
         maxProfit: mp,
         maxLoss: ml,
         isUnlimitedProfit: unlimitedProfit,
         isUnlimitedLoss: unlimitedLoss,
-      } = calculateMaxProfitLoss(payoff);
+      } = calculateMaxProfitLoss(analysis);
       const tailRisk = classifyUpperTailRisk(allLegs);
 
       // Greeks: sum across all legs
@@ -783,13 +698,13 @@ export function OptionsCalculator({
       const legSums = mixedExpiry ? [] : allLegs.map((leg, i) => {
         const isOption = "optionType" in leg;
         const label = isOption
-          ? `${leg.positionType === "long" ? "BUY" : "SELL"} ${leg.quantity}x ${leg.optionType.toUpperCase()} $${leg.strikePrice.toFixed(0)}`
+          ? `${leg.positionType === "long" ? "BUY" : "SELL"} ${leg.quantity}x ${leg.optionType.toUpperCase()} $${leg.strikePrice.toFixed(2)}`
           : `${leg.positionType === "long" ? "LONG" : "SHORT"} ${leg.quantity} SHARES`;
 
         // Scan payoff points for this leg's max/min.
         let legMax = -Infinity;
         let legMin = Infinity;
-        for (const point of payoff) {
+        for (const point of analysis) {
           const pl = point.legProfitLoss[i];
           if (pl > legMax) legMax = pl;
           if (pl < legMin) legMin = pl;
@@ -817,6 +732,7 @@ export function OptionsCalculator({
 
         return {
           label,
+          ...classifyUpperTailRisk([leg]),
           maxProfit: legMax,
           maxLoss: legMin,
           plAtTarget,
@@ -873,7 +789,7 @@ export function OptionsCalculator({
       const probabilityHorizon = mixedExpiry ? selectedDaysForward : maxLegDte;
       const cop = probabilityHorizon > 0
         ? calculateChanceOfProfit(
-            payoff,
+            analysis,
             breakEvens,
             chain.underlyingPrice,
             avgIV,
@@ -890,14 +806,14 @@ export function OptionsCalculator({
         profitAtTarget,
         legSummaries: legSums,
         pricingResult: {
-          price: Math.abs(totalPremium),
+          price: totalPremium,
           greeks: combinedGreeks,
         },
         strategyLegs: allLegs,
         maxDte: maxLegDte,
         chanceOfProfit: cop,
-        isUnlimitedProfit: unlimitedProfit,
-        isUnlimitedLoss: unlimitedLoss,
+        isUnlimitedProfit: mixedExpiry ? unlimitedProfit : tailRisk.isUnlimitedProfit,
+        isUnlimitedLoss: mixedExpiry ? unlimitedLoss : tailRisk.isUnlimitedLoss,
         isMixedExpiry: mixedExpiry,
         selectedExpiryLabel: selectedExpiry?.expirationDate ?? nearestExpiry?.expirationDate ?? latestExpiry?.expirationDate ?? null,
         selectedExpiryApproximate: mixedExpiry && !!selectedExpiry && selectedExpiry.expirationDate !== nearestExpiry?.expirationDate,
@@ -953,7 +869,17 @@ export function OptionsCalculator({
       </Select>
     </div>
   ) : null;
-  const fieldExpiration = activeLeg && chain ? (
+  const fieldExpiration = activeLeg && chain?.manual ? (
+    <label className="block space-y-1">
+      <span className={editorFieldLabel}>Expiration</span>
+      <input type="date" min={new Date().toISOString().slice(0, 10)}
+        className="block h-8 w-full rounded-sm border border-input bg-card px-2 font-mono text-sm"
+        value={activeExpiry}
+        onChange={event => {
+          if (event.target.value && event.target.validity.valid) editActiveLeg({ expirationDate: event.target.value });
+        }} />
+    </label>
+  ) : activeLeg && chain ? (
     <div className="space-y-1">
       <Label className={editorFieldLabel}>Expiration</Label>
       <Select
@@ -973,7 +899,10 @@ export function OptionsCalculator({
       </Select>
     </div>
   ) : null;
-  const fieldStrike = activeLeg ? (
+  const fieldStrike = activeLeg && chain?.manual ? (
+    <PriceField label="Strike" value={activeLeg.contract.strikePrice}
+      onChange={strikePrice => editActiveLeg({ strikePrice })} />
+  ) : activeLeg ? (
     <div className="space-y-1">
       <Label className={editorFieldLabel}>Strike</Label>
       <Select
@@ -1023,6 +952,14 @@ export function OptionsCalculator({
       />
     </div>
   ) : null;
+  const priceFields = activeLeg && (
+    <>
+      <PriceField label="Premium" min={0} value={activeLeg.premium}
+        onChange={price => editActiveLeg({}, price)} />
+      <PriceField label="IV (%)" min={0.01} max={1000} value={(activeLeg.contract.impliedVolatility || 0.3) * 100}
+        onChange={value => editActiveLeg({ impliedVolatility: value / 100 })} />
+    </>
+  );
   const desktopLegEditor = activeLeg ? (
     <div className="hidden flex-wrap items-baseline gap-2 rounded-md border-l-2 border-l-primary pl-3 md:flex">
       {fieldDirection}
@@ -1030,6 +967,7 @@ export function OptionsCalculator({
       {fieldExpiration}
       {fieldStrike}
       {fieldQty}
+      {priceFields}
     </div>
   ) : null;
   const mobileLegEditor = activeLeg ? (
@@ -1039,6 +977,7 @@ export function OptionsCalculator({
       <div className="col-span-2">{fieldExpiration}</div>
       {fieldStrike}
       {fieldQty}
+      {priceFields}
     </div>
   ) : null;
 
@@ -1051,6 +990,33 @@ export function OptionsCalculator({
         </CardHeader>
         <CardContent>
           <TickerSearch onSelect={handleTickerSelect} />
+          {!chain?.manual && !manualOpen && (
+            <button type="button" className="mt-2 text-xs font-medium underline underline-offset-4"
+              onClick={() => {
+                request.current?.abort();
+                setIsLoadingChain(false);
+                setManualTemplate(activeTemplate ?? defaultTemplate);
+                setManualOpen(true);
+              }}>Enter prices manually</button>
+          )}
+          {manualOpen && (
+            <form className="mt-3 flex flex-wrap items-end gap-3" onSubmit={event => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              void handleTickerSelect(String(fields.get("ticker")).trim().toUpperCase() || "MANUAL", undefined, Number(fields.get("spot")));
+            }}>
+              <label className="text-xs">Symbol (optional)
+                <input name="ticker" defaultValue={selectedSymbol} maxLength={10} pattern="[a-zA-Z.]+"
+                  className="mt-1 block h-8 w-30 rounded border bg-card px-2 font-mono uppercase" />
+              </label>
+              <label className="text-xs">Stock price ($)
+                <input name="spot" type="number" required min="0.01" max="1000000" step="any" inputMode="decimal"
+                  defaultValue={chain?.underlyingPrice}
+                  className="mt-1 block h-8 w-32 rounded border bg-card px-2 font-mono" />
+              </label>
+              <button type="submit" className="h-8 rounded bg-primary px-3 text-xs font-medium text-primary-foreground">Build position</button>
+            </form>
+          )}
           {isLoadingChain && (
             <p className="mt-2 text-xs text-muted-foreground">
               Loading options chain...
@@ -1067,9 +1033,26 @@ export function OptionsCalculator({
                   ${chain.underlyingPrice.toFixed(2)}
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {chain.expirations.length} expirations
+                  {chain.manual ? "Manual inputs" : `${chain.expirations.length} expirations`}
                 </span>
               </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {chain.manual ? "Edit the stock price, strike, dates, premiums and IV below." :
+                  chain.modelReferenceDate ? `Massive · Stock close on ${chain.modelReferenceDate}. Limited strikes and dates. Premiums are estimates.` :
+                  `${chain.quoteSource === "nasdaq" ? "Nasdaq" : "OptionWatch"} · Quotes delayed by 15 minutes. Midpoints require both bid and ask.`}
+                {" "}Model estimates use Black-Scholes with 30% IV when IV is missing. Enter your own premiums to model actual trades.
+              </p>
+              {chain.manual && (
+                <div className="mt-2">
+                  <PriceField label="Stock price" value={chain.underlyingPrice} onChange={underlyingPrice => {
+                    const next = manualChain(chain.ticker, underlyingPrice);
+                    setChain(next);
+                    setLegs(prev => prev.map(leg => leg.entered ? leg : {
+                      ...leg, premium: getPremium(leg.contract, next, leg.contract.expirationDate, leg.optionType),
+                    }));
+                  }} />
+                </div>
+              )}
               {companyName && (
                 <p className="mt-0.5 text-xs text-muted-foreground truncate">{companyName}</p>
               )}
@@ -1079,7 +1062,7 @@ export function OptionsCalculator({
       </Card>
 
       {/* Empty state — preview the position shape before a ticker is chosen */}
-      {!chain && !isLoadingChain && !chainError && (
+      {!chain && !manualOpen && !isLoadingChain && !chainError && (
         <Card mobileFlat className="border-dashed">
           <CardHeader>
             <CardTitle className="flex items-center justify-between">
@@ -1164,7 +1147,7 @@ export function OptionsCalculator({
             </div>
             <p className="mt-4 text-xs text-muted-foreground leading-relaxed">
               Pick any US stock (AAPL, NVDA, TSLA, MSFT…). We&apos;ll pull the
-              live option chain, pre-fill the legs for this strategy, and the
+              available option chain, pre-fill the legs for this strategy, and the
               payoff diagram, Greeks, and P/L heatmap all render below.
             </p>
           </CardContent>
@@ -1192,7 +1175,13 @@ export function OptionsCalculator({
           <CardContent className="space-y-3">
             {/* Editor fields — control the active leg. Top of card on desktop,
                 inline beneath the active leg row on mobile (rendered below). */}
-            {desktopLegEditor}
+            <div onChange={onEdit}>{desktopLegEditor}</div>
+            {activeLeg && (
+              <p className="text-xs text-muted-foreground">
+                Active leg premium · {activeLeg.entered ? "Entered price" : activeLeg.contract.mid > 0 ? "Delayed midpoint" : "Model estimate"}
+                {activeLeg.contract.expirationDate < new Date().toISOString().slice(0, 10) && " · Expired contract"}
+              </p>
+            )}
 
             {/* Legs list */}
             {legs.length > 0 && (
@@ -1257,7 +1246,7 @@ export function OptionsCalculator({
                         )}
                       </div>
                     </div>
-                    {isActive && mobileLegEditor}
+                    {isActive && <div onChange={onEdit}>{mobileLegEditor}</div>}
                   </div>
                   );
                 })}
@@ -1370,7 +1359,7 @@ export function OptionsCalculator({
                 quantity: stockLeg.quantity,
                 entry_price: stockLeg.entryPrice,
               } : null;
-              const showSaveActions = !!chain && (legs.length > 0 || !!stockLeg);
+              const showSaveActions = !!chain && legs.length > 0;
               const actionBtn =
                 "flex flex-1 min-w-16 flex-col items-center justify-center gap-1 rounded-md px-1 py-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground";
               return (
@@ -1680,7 +1669,7 @@ export function OptionsCalculator({
       )}
 
       {/* Max Pain (Nerd-gated) */}
-      {chain && chain.expirations.length > 0 && (
+      {features.pricing && chain && !chain.manual && !chain.modelReferenceDate && chain.expirations.length > 0 && (
         <NerdGate
           feature="Max Pain"
           preview={<MaxPainDisplay expirations={mockMaxPainExpirations} currentPrice={175.50} />}

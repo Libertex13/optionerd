@@ -155,6 +155,7 @@ export function verticalDebitBreakEven(
   config: ScenarioConfig,
   legPrices: ScenarioLegPrice[][],
 ): number | null {
+  if (!["bull-call-spread", "bear-put-spread", "long-put", "long-call"].includes(config.strategySlug)) return null;
   const longLeg = config.legs.find((l) => l.side === "long");
   if (!longLeg) return null;
   const entries = legEntryPrices(config.legs, legPrices);

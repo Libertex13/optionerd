@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { features } from "@/lib/features";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase/client";
@@ -160,14 +161,14 @@ export function AccountContent() {
             >
               Manage subscription
             </a>
-          ) : (
+          ) : features.pricing ? (
             <a
               href="/pricing"
               className="inline-flex items-center justify-center rounded-md bg-primary text-primary-foreground px-3 h-8 text-sm font-medium hover:bg-primary/80 transition-all"
             >
               Upgrade to Nerd
             </a>
-          )}
+          ) : null}
         </div>
       </section>
 

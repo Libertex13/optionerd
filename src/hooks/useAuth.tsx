@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         email,
         password,
         options: {
-          emailRedirectTo: `${window.location.origin}/auth/callback?next=/pricing`,
+          emailRedirectTo: `${window.location.origin}/auth/callback`,
         },
       });
       return { error: error?.message ?? null };

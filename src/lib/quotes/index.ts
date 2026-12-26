@@ -2,6 +2,7 @@ import "server-only";
 import type { OptionChain } from "@/types/market";
 import { fetchOptionwatchChain } from "./optionwatch";
 import { fetchNasdaqChain, fetchNasdaqSpot } from "./nasdaq";
+import { fetchModelChain } from "@/lib/quotes/modeled";
 import { cacheGet, cacheSet } from "./cache";
 
 const FULL_CHAIN_TTL_SECONDS = 90;
@@ -39,18 +40,18 @@ const owBreaker = new Breaker(3, 5 * 60_000);
 
 export interface ChainResult {
   chain: OptionChain;
-  source: "optionwatch" | "nasdaq";
+  source: "optionwatch" | "nasdaq" | "massive-model";
 }
 
 /**
  * Get a full multi-expiry option chain for a ticker.
  * Tries Nasdaq first because one request returns the full delayed chain.
- * Optionwatch remains a bounded fallback. Whole-result is cached with a tight TTL
+ * Fall back to limited Massive model inputs, then OptionWatch. Cache briefly
  * so repeat callers within ~90s share one upstream call.
  */
 export async function getOptionChain(ticker: string): Promise<ChainResult> {
   const t = ticker.toUpperCase();
-  const cacheKey = `chain:${t}`;
+  const cacheKey = `chain:v2:${t}`;
   const cached = await cacheGet<ChainResult>(cacheKey);
   if (cached) return cached;
 
@@ -60,7 +61,8 @@ export async function getOptionChain(ticker: string): Promise<ChainResult> {
   const request = (async () => {
     try {
       const chain = await fetchNasdaqChain(t);
-      if (chain.expirations.length === 0) throw new Error("nasdaq returned empty chain");
+      chain.expirations = chain.expirations.filter(e => e.calls.length && e.puts.length);
+      if (!(chain.underlyingPrice > 0) || !chain.expirations.length) throw new Error("Incomplete chain");
       const result: ChainResult = { chain, source: "nasdaq" };
       await cacheSet(cacheKey, result, FULL_CHAIN_TTL_SECONDS);
       return result;
@@ -68,11 +70,20 @@ export async function getOptionChain(ticker: string): Promise<ChainResult> {
       console.warn(`[quotes] nasdaq failed for ${t}: ${(err as Error).message}`);
     }
 
+    try {
+      const chain = await fetchModelChain(t);
+      const result: ChainResult = { chain, source: "massive-model" };
+      await cacheSet(cacheKey, result, FULL_CHAIN_TTL_SECONDS);
+      return result;
+    } catch {
+      console.warn(`[quotes] model inputs unavailable for ${t}`);
+    }
+
     const underlyingPrice = await fetchNasdaqSpot(t).catch(() => 0);
-    if (!owBreaker.isOpen()) {
+    if (underlyingPrice > 0 && !owBreaker.isOpen()) {
       try {
         const chain = await fetchOptionwatchChain(t, underlyingPrice);
-        if (chain.expirations.length === 0) {
+        if (!chain.expirations.some((e) => e.calls.length && e.puts.length)) {
           throw new Error("optionwatch returned empty chain");
         }
         owBreaker.recordSuccess();

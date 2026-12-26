@@ -13,7 +13,7 @@ import {
 } from "@/lib/scenarios/math";
 import { OverviewChart } from "./OverviewChart";
 import { MomentCard } from "./MomentCard";
-import { Button } from "@/components/ui/button";
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
 type ScenarioPlayerProps = {
@@ -24,7 +24,7 @@ type ScenarioPlayerProps = {
 
 type LoadState =
   | { kind: "loading" }
-  | { kind: "error"; message: string }
+  | { kind: "error" }
   | { kind: "ready"; data: ScenarioData };
 
 export function ScenarioPlayer({
@@ -39,19 +39,17 @@ export function ScenarioPlayer({
     const reqId = ++requestIdRef.current;
     fetch(`/api/scenarios/strategy/${strategySlug}/${scenarioId}`)
       .then(async (r) => {
-        if (!r.ok) {
-          const body = await r.json().catch(() => ({ error: r.statusText }));
-          throw new Error(body.detail || body.error || r.statusText);
-        }
+        if (!r.ok) throw new Error("Unavailable");
         return (await r.json()) as ScenarioData;
       })
       .then((data) => {
         if (requestIdRef.current !== reqId) return;
         setState({ kind: "ready", data });
       })
-      .catch((err: Error) => {
+      .catch(() => {
         if (requestIdRef.current !== reqId) return;
-        setState({ kind: "error", message: err.message });
+        track("Scenario unavailable", strategySlug);
+        setState({ kind: "error" });
       });
   }, [strategySlug, scenarioId]);
 
@@ -69,21 +67,7 @@ export function ScenarioPlayer({
   }
 
   if (state.kind === "error") {
-    return (
-      <div
-        className={cn(
-          "rounded-lg border border-destructive/40 bg-destructive/5 p-6 text-sm",
-          className,
-        )}
-      >
-        <div className="font-semibold text-destructive mb-1">
-          Couldn&apos;t load scenario
-        </div>
-        <div className="font-mono text-xs text-muted-foreground">
-          {state.message}
-        </div>
-      </div>
-    );
+    return <p className="text-sm text-muted-foreground">Historical prices are unavailable for this example. You can still model the strategy above.</p>;
   }
 
   return <ScenarioShell data={state.data} className={className} />;
@@ -118,7 +102,8 @@ function ScenarioShell({
   /** P/L series across the scenario window, including stock legs when present. */
   const pnlSeries = useMemo(() => {
     return underlying
-      .filter((c) => c.date >= config.from && c.date <= config.to)
+      .filter((c) => c.date >= config.from && c.date <= config.to &&
+        legPrices.every(prices => prices.some(p => p.date === c.date)))
       .map((c) => {
         const pnl = combinedProfitLossAt(config, underlying, legPrices, c.date) ?? 0;
         return { date: c.date, pnl };
@@ -137,6 +122,7 @@ function ScenarioShell({
   const activeMoment = config.decisions[activeIdx] ?? null;
 
   const jumpToMoment = (i: number) => {
+    track("Scenario explored", config.strategySlug);
     setActiveIdx(i);
     if (typeof document !== "undefined") {
       const el = document.getElementById(`moment-${i}`);
@@ -189,7 +175,7 @@ function ScenarioShell({
           ) : null}
           <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border">
             <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-            Real fills
+            Daily closes
           </span>
         </div>
       </div>
@@ -253,7 +239,8 @@ function ScenarioClose({
   initialSpend: number | null;
 }) {
   const retro = config.retrospective;
-  const realized = retro.realizedPL ?? finalPnl ?? 0;
+  if (finalPnl == null) return null;
+  const realized = finalPnl;
   const verdictColor =
     realized > 0
       ? "text-green-500"
@@ -292,19 +279,19 @@ function ScenarioClose({
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 mb-4">
             {initialSpend != null ? (
               <StatCell
-                label="Initial spend"
-                value={`-$${Math.round(initialSpend).toLocaleString("en-US")}`}
-                tone="text-red-500"
+                label={initialSpend < 0 ? "Initial credit" : "Initial debit"}
+                value={`$${Math.round(Math.abs(initialSpend)).toLocaleString("en-US")}`}
+                tone={initialSpend < 0 ? "text-green-500" : "text-red-500"}
               />
             ) : null}
             <StatCell
-              label="Realized P/L"
+              label="Closing P/L"
               value={fmtPL(realized)}
               tone={verdictColor}
             />
             {returnOnRisk != null ? (
               <StatCell
-                label="Return on risk"
+                label="Return on debit"
                 value={`${returnOnRisk >= 0 ? "+" : ""}${returnOnRisk.toFixed(0)}%`}
                 tone={verdictColor}
               />
@@ -322,12 +309,6 @@ function ScenarioClose({
                 value={`$${finalUnderlying.toFixed(2)}`}
               />
             ) : null}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm">Replicate in calculator →</Button>
-            <Button size="sm" variant="outline">
-              Share this scenario
-            </Button>
           </div>
         </div>
         <div className="rounded border border-border bg-card/60 p-4">

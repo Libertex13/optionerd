@@ -43,7 +43,7 @@ export function useOptionChains(
             );
             if (!r.ok) return [t, null] as const;
             const chain = (await r.json()) as OptionChain;
-            return [t, chain] as const;
+            return [t, chain.modelReferenceDate ? null : chain] as const;
           } catch {
             return [t, null] as const;
           }

@@ -246,6 +246,23 @@ export function generatePayoffAtDate(
   return points;
 }
 
+/** Include all corners of the piecewise-linear expiry payoff, even off chart. */
+export function expiryAnalysisPoints(legs: StrategyLeg[], chart: PayoffPoint[]): PayoffPoint[] {
+  const strikes = legs.filter(isOptionLeg).map(leg => leg.strikePrice);
+  const end = Math.max(chart.at(-1)?.underlyingPrice ?? 0, ...strikes);
+  const prices = new Set([0, ...strikes, ...chart.map(point => point.underlyingPrice)]);
+  const slope = calculateUpperTailSlope(legs);
+  if (slope !== 0) {
+    const pnl = calculateStrategyProfitLossAtExpiry(legs, end).profitLoss;
+    const crossing = end - pnl / slope;
+    if (crossing >= end) prices.add(crossing + Math.max(1, crossing * 0.1));
+  }
+  return [...prices].sort((a, b) => a - b).map(underlyingPrice => ({
+    underlyingPrice,
+    ...calculateStrategyProfitLossAtExpiry(legs, underlyingPrice),
+  }));
+}
+
 /**
  * Find break-even points from payoff data.
  */

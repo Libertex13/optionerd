@@ -3,7 +3,9 @@
 Source material for the interactive scenario walkthroughs that go on each strategy page.
 Each entry captures Nacho's scenario as he described it — the dilemma, the trader's thought process, the lesson. Keep these in Nacho's framing; polish happens when they're built into pages.
 
-Each scenario renders as an interactive piece on the strategy page: historical underlying chart, timeline scrubber, decision points annotated on the chart, live-updating P/L + Greeks + option prices in a side panel, narrative text per decision point. Option prices come from the Massive Options Starter historical data (2 years available) — real fills, not reconstructed BS.
+The player shows historical daily closes from Massive. Each leg can trade at a different time, so the combined mark can differ from an executable spread price or the intrinsic payoff at expiration. P/L excludes fees and slippage.
+
+Only publish a scenario through [the registry](../src/lib/scenarios/registry.ts) once every decision date has been reviewed. Record the stock and option closes in leg order in [the review data](../src/lib/scenarios/review.ts). The API checks each decision against those values. If a date falls outside the available history or a price changes, it withholds the replay. Recheck the lesson against the source before updating the review data. Leave unavailable examples out of the registry.
 
 For each strategy, mark one scenario as **canonical** (the one the strategy page leads with) and the rest as secondary (additional scenarios shown further down or on a "more scenarios" view).
 

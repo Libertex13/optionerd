@@ -156,7 +156,7 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
             <SectionHead
               number={section.scenario}
               title="Practical example"
-              sub="Real historical prices · this example is based on real data"
+              sub="Historical daily closes from Massive. Legs can trade at different times. P/L uses closing marks before fees and may differ from expiration payoff."
             />
             <ScenarioPlayer
               strategySlug={def.slug}

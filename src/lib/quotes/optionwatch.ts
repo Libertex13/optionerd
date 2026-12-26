@@ -15,7 +15,7 @@ const HEADERS = {
 
 const LISTING_TTL_SECONDS = 30 * 60;
 const SNAPSHOT_TTL_SECONDS = 90;
-const REQUEST_TIMEOUT_MS = 8_000;
+const REQUEST_TIMEOUT_MS = 2_500;
 
 // Optionwatch fallback requires one snapshot request per expiry. Keep the
 // fallback bounded so a Nasdaq outage does not fan out into dozens of upstream
@@ -66,10 +66,8 @@ async function getSnapshot(ticker: string, expiry: string): Promise<OwSnapshot> 
   return data;
 }
 
-function mid(bid: number, ask: number, last: number): number {
-  if (bid > 0 && ask > 0) return (bid + ask) / 2;
-  if (last > 0) return last;
-  return 0;
+function mid(bid: number, ask: number): number {
+  return bid > 0 && ask >= bid ? (bid + ask) / 2 : 0;
 }
 
 function buildContract(
@@ -93,7 +91,7 @@ function buildContract(
     bid,
     ask,
     last,
-    mid: mid(bid, ask, last),
+    mid: mid(bid, ask),
     volume: 0, // optionwatch snapshot doesn't carry volume
     openInterest: 0, // not in snapshot
     impliedVolatility: 0, // not surfaced; client-derive if needed

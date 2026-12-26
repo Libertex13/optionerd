@@ -238,6 +238,10 @@ export function StrategyEntryDialog({ onClose, onCreated }: StrategyEntryDialogP
       setError("Pick a ticker");
       return;
     }
+    if (spec.expiries.length > 1 && values.expiries[0] >= values.expiries[1]) {
+      setError("Far expiry must be later than near expiry");
+      return;
+    }
     if (legs.some((l) => l.strike <= 0)) {
       setError("Every strike needs a value");
       return;

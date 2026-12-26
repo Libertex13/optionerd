@@ -24,8 +24,9 @@ interface UsePlanReturn {
  */
 export function usePlan(): UsePlanReturn {
   const { user, loading: authLoading } = useAuth();
-  const [plan, setPlan] = useState<Plan>("casual");
-  const [planLoaded, setPlanLoaded] = useState(false);
+  const [profile, setProfile] = useState<{ id: string; plan: Plan } | null>(null);
+  const planLoaded = profile?.id === user?.id;
+  const plan = profile && planLoaded ? profile.plan : "casual";
 
   const readPlan = useCallback(
     (signal?: { cancelled: boolean }) => {
@@ -38,20 +39,14 @@ export function usePlan(): UsePlanReturn {
         .single()
         .then(({ data }: { data: { plan: string } | null }) => {
           if (signal?.cancelled) return;
-          setPlan((data?.plan as Plan) ?? "casual");
-          setPlanLoaded(true);
+          setProfile({ id: user.id, plan: data?.plan === "nerd" ? "nerd" : "casual" });
         });
     },
     [user],
   );
 
   useEffect(() => {
-    if (!user) {
-      // Signed out is a known answer, not a pending one.
-      setPlan("casual");
-      setPlanLoaded(false);
-      return;
-    }
+    if (!user) return;
     const signal = { cancelled: false };
     readPlan(signal);
     return () => {
