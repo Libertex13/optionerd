@@ -39,9 +39,7 @@ export const features = {
   repairLab: flag(process.env.NEXT_PUBLIC_ENABLE_REPAIR_LAB),
   /** Saved trades list and detail pages. */
   savedTrades: flag(process.env.NEXT_PUBLIC_ENABLE_SAVED_TRADES),
-  /**
-   * Pricing page and the Nerd upgrade path. On by default now that the
-   * portfolio gives the plan something to sell.
-   */
-  pricing: flag(process.env.NEXT_PUBLIC_ENABLE_PRICING, true),
+  // Keep checkout closed while the paid portfolio is unavailable.
+  pricing: flag(process.env.NEXT_PUBLIC_ENABLE_PRICING, false) &&
+    flag(process.env.NEXT_PUBLIC_ENABLE_PORTFOLIO),
 } as const;

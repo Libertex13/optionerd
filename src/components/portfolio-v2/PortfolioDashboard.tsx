@@ -266,7 +266,7 @@ export function PortfolioDashboard() {
   if (!isNerd) {
     return (
       <div className={styles.page}>
-        <PortfolioPaywall signedIn={!!user} />
+        {features.pricing ? <PortfolioPaywall signedIn={!!user} /> : <p>Portfolio access is paused.</p>}
       </div>
     );
   }

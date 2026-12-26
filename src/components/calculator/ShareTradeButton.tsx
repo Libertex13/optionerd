@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Share2, X as XIcon } from "lucide-react";
 import type { SavedTradeLeg, SavedStockLeg } from "@/lib/supabase/types";
+import { track } from "@/lib/analytics";
 import { buildShareUrl } from "@/lib/share/url";
 
 interface ShareTradeButtonProps {
@@ -30,6 +31,7 @@ export function ShareTradeButton({
     const url = buildShareUrl({ ticker, underlyingPrice, legs, stockLeg });
     try {
       await navigator.clipboard.writeText(url);
+      track("Trade shared");
       setCopied(true);
       setError(false);
       setTimeout(() => setCopied(false), 2000);

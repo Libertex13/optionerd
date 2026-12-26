@@ -176,9 +176,9 @@ export function MomentCard({
           ) : null}
           <div className="font-mono text-[11px] text-muted-foreground mt-1.5">
             {index === 0 && costBasis != null
-              ? `cost basis ${fmtPL(-costBasis)} at risk`
+              ? `initial ${costBasis < 0 ? "credit" : "debit"} ${fmtPL(-costBasis)}`
               : pnl != null && costBasis != null && costBasis !== 0
-                ? `${pnlPct != null ? (pnlPct >= 0 ? "+" : "") + pnlPct.toFixed(0) + "%" : ""} on risk`
+                ? `${pnlPct != null ? (pnlPct >= 0 ? "+" : "") + pnlPct.toFixed(0) + "%" : ""} of initial ${costBasis < 0 ? "credit" : "debit"}`
                 : ""}
           </div>
         </div>

@@ -17,6 +17,7 @@ export function TickerSearch({ onSelect, selectedTicker }: TickerSearchProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(null);
 
+  const pending = useRef<AbortController | null>(null);
   const search = useCallback(async (searchQuery: string) => {
     if (searchQuery.length < 1) {
       setResults([]);
@@ -24,22 +25,29 @@ export function TickerSearch({ onSelect, selectedTicker }: TickerSearchProps) {
       return;
     }
 
+    const request = new AbortController();
+    pending.current = request;
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/options/search?q=${encodeURIComponent(searchQuery)}`);
+      const response = await fetch(`/api/options/search?q=${encodeURIComponent(searchQuery)}`, { signal: request.signal });
       if (response.ok) {
         const data: TickerSearchResult[] = await response.json();
+        if (request.signal.aborted) return;
         setResults(data);
         setIsOpen(data.length > 0);
       }
     } catch {
-      setResults([]);
+      if (!request.signal.aborted) setResults([]);
     } finally {
-      setIsLoading(false);
+      if (!request.signal.aborted) setIsLoading(false);
     }
   }, []);
 
   const handleInputChange = (value: string) => {
+    pending.current?.abort();
+    setResults([]);
+    setIsOpen(false);
+    setIsLoading(false);
     setQuery(value.toUpperCase());
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => search(value), 300);
@@ -47,6 +55,9 @@ export function TickerSearch({ onSelect, selectedTicker }: TickerSearchProps) {
 
   const handleSelect = (ticker: string) => {
     const name = results.find((r) => r.ticker === ticker)?.name ?? undefined;
+    pending.current?.abort();
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    setIsLoading(false);
     setQuery(ticker);
     setIsOpen(false);
     onSelect(ticker, name);
@@ -60,7 +71,11 @@ export function TickerSearch({ onSelect, selectedTicker }: TickerSearchProps) {
       }
     };
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    return () => {
+      pending.current?.abort();
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      document.removeEventListener("mousedown", handleClick);
+    };
   }, []);
 
   return (
@@ -72,9 +87,10 @@ export function TickerSearch({ onSelect, selectedTicker }: TickerSearchProps) {
         value={query}
         onChange={(e) => handleInputChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && results.length > 0) {
+          if (e.key === "Enter") {
             e.preventDefault();
-            handleSelect(results[0].ticker);
+            if (/^[A-Z]{1,6}$/.test(query.trim())) handleSelect(query.trim());
+            else if (results.length) handleSelect(results[0].ticker);
           }
         }}
         onFocus={() => results.length > 0 && setIsOpen(true)}

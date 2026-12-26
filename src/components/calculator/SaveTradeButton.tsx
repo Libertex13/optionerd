@@ -5,6 +5,7 @@ import { Bookmark, Check } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useSavedTrades } from "@/hooks/useSavedTrades";
 import { AuthModal } from "@/components/auth/AuthModal";
+import { features } from "@/lib/features";
 import { UpgradePrompt } from "@/components/billing/UpgradePrompt";
 import type { SavedTradeLeg, SavedStockLeg } from "@/lib/supabase/types";
 import { buildShareUrl } from "@/lib/share/url";
@@ -76,7 +77,7 @@ export function SaveTradeButton({
       setShowNameInput(false);
       setShareUrl(buildShareUrl({ ticker, underlyingPrice, legs, stockLeg }));
       setTimeout(() => setSaved(false), 2000);
-    } else if (result.upgrade) {
+    } else if (result.upgrade && features.pricing) {
       setShowNameInput(false);
       setShowUpgrade(true);
     } else {

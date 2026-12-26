@@ -32,8 +32,8 @@ export async function GET(request: Request) {
     const message = error instanceof Error ? error.message : String(error);
     console.error("Options chain error:", message);
     return NextResponse.json(
-      { error: "Failed to fetch options chain", detail: message },
-      { status: 500 },
+      { error: "Options data unavailable. Enter prices manually." },
+      { status: 503 },
     );
   }
 }

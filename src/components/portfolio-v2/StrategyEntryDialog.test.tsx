@@ -9,8 +9,9 @@ import { StrategyEntryDialog } from "./StrategyEntryDialog";
  * stubbed chain so the prefill path is exercised too.
  */
 
-const NEAR = "2026-09-18";
-const FAR = "2026-12-18";
+const expiryIn = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const NEAR = expiryIn(35);
+const FAR = expiryIn(120);
 
 function contract(
   type: "call" | "put",
@@ -259,6 +260,17 @@ describe("StrategyEntryDialog — what gets saved", () => {
 
     expect(legs[0].strike).toBe(legs[1].strike);
     expect(legs[0].expiration_date).not.toBe(legs[1].expiration_date);
+  });
+
+  it("rejects a calendar with coincident expirations", async () => {
+    setup();
+    pickStrategy("put-calendar");
+    await selectTicker();
+    set("Far expiry", NEAR);
+    set("Strike (both legs)", "95");
+    fireEvent.click(screen.getByText("Save position"));
+    expect(screen.getByText("Far expiry must be later than near expiry")).toBeDefined();
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).includes("/api/positions"))).toBe(false);
   });
 
   it("refuses to save without a strike", async () => {

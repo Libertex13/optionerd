@@ -116,25 +116,26 @@ function isEncodedPayload(value: unknown): value is EncodedPayload {
   const v = value as Record<string, unknown>;
   if (v.v !== 1) return false;
   if (typeof v.t !== "string" || !v.t) return false;
-  if (typeof v.u !== "number" || !isFinite(v.u)) return false;
-  if (!Array.isArray(v.l)) return false;
+  if (typeof v.u !== "number" || !isFinite(v.u) || v.u <= 0) return false;
+  if (!Array.isArray(v.l) || !v.l.length) return false;
   for (const leg of v.l) {
     if (!leg || typeof leg !== "object") return false;
     const l = leg as Record<string, unknown>;
     if (l.c !== "c" && l.c !== "p") return false;
     if (l.s !== "l" && l.s !== "s") return false;
-    if (typeof l.k !== "number" || !isFinite(l.k)) return false;
-    if (typeof l.p !== "number" || !isFinite(l.p)) return false;
+    if (typeof l.k !== "number" || !isFinite(l.k) || l.k <= 0) return false;
+    if (typeof l.p !== "number" || !isFinite(l.p) || l.p < 0) return false;
     if (typeof l.q !== "number" || !Number.isInteger(l.q) || l.q < 1) return false;
     if (typeof l.e !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(l.e)) return false;
-    if (typeof l.i !== "number" || !isFinite(l.i)) return false;
+    if (!Number.isFinite(Date.parse(l.e)) || new Date(l.e).toISOString().slice(0, 10) !== l.e) return false;
+    if (typeof l.i !== "number" || !isFinite(l.i) || l.i < 0) return false;
   }
   if (v.sl !== null) {
     if (!v.sl || typeof v.sl !== "object") return false;
     const s = v.sl as Record<string, unknown>;
     if (s.s !== "l" && s.s !== "s") return false;
     if (typeof s.q !== "number" || !Number.isInteger(s.q) || s.q < 1) return false;
-    if (typeof s.e !== "number" || !isFinite(s.e)) return false;
+    if (typeof s.e !== "number" || !isFinite(s.e) || s.e < 0) return false;
   }
   return true;
 }

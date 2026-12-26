@@ -147,10 +147,10 @@ export default function ResetPasswordPage() {
               alongside any existing OAuth providers.
             </p>
             <Link
-              href="/portfolio"
+              href="/"
               className="mt-3 inline-block text-foreground underline underline-offset-2 hover:no-underline"
             >
-              Go to portfolio →
+              Go to calculator →
             </Link>
           </div>
         )}

@@ -19,7 +19,7 @@ const HEADERS = {
 };
 
 const CHAIN_TTL_SECONDS = 90;
-const REQUEST_TIMEOUT_MS = 8_000;
+const REQUEST_TIMEOUT_MS = 2_500;
 
 async function fetchJson<T>(url: string): Promise<T> {
   const res = await fetch(url, {
@@ -37,10 +37,8 @@ function num(v: string | null | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-function mid(bid: number, ask: number, last: number): number {
-  if (bid > 0 && ask > 0) return (bid + ask) / 2;
-  if (last > 0) return last;
-  return 0;
+function mid(bid: number, ask: number): number {
+  return bid > 0 && ask >= bid ? (bid + ask) / 2 : 0;
 }
 
 function parseUnderlyingFromLastTrade(s?: string): number {
@@ -75,7 +73,7 @@ function enrichContractGreeks(
   dte: number,
 ): OptionContract {
   const timeToExpiry = Math.max(dte / CALENDAR_DAYS_PER_YEAR, 1 / CALENDAR_DAYS_PER_YEAR);
-  const marketPrice = contract.mid > 0 ? contract.mid : contract.last;
+  const marketPrice = contract.mid;
   const impliedVolatility =
     underlyingPrice > 0 && marketPrice > 0
       ? solveImpliedVolatility({
@@ -118,7 +116,7 @@ export async function fetchNasdaqChain(
   underlyingPriceHint?: number,
 ): Promise<OptionChain> {
   const t = ticker.toUpperCase();
-  const cacheKey = `nasdaq:chain:${t}`;
+  const cacheKey = `nasdaq:v2:chain:${t}`;
   const cached = await cacheGet<OptionChain>(cacheKey);
   if (cached) return cached;
 
@@ -167,7 +165,7 @@ export async function fetchNasdaqChain(
       bid: cBid,
       ask: cAsk,
       last: cLast,
-      mid: mid(cBid, cAsk, cLast),
+      mid: mid(cBid, cAsk),
       volume: num(row.c_Volume),
       openInterest: num(row.c_Openinterest),
       inTheMoney: underlyingPrice > strike,
@@ -181,7 +179,7 @@ export async function fetchNasdaqChain(
       bid: pBid,
       ask: pAsk,
       last: pLast,
-      mid: mid(pBid, pAsk, pLast),
+      mid: mid(pBid, pAsk),
       volume: num(row.p_Volume),
       openInterest: num(row.p_Openinterest),
       inTheMoney: underlyingPrice < strike,

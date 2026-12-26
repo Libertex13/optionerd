@@ -42,6 +42,9 @@ export interface OptionChain {
   underlyingPrice: number;
   expirations: OptionChainExpiry[];
   quoteSource?: "nasdaq" | "optionwatch";
+  /** Limited contracts for modeling when two-sided quotes are unavailable. */
+  modelReferenceDate?: string;
+  manual?: boolean;
   quoteDelayMinutes?: number;
   quoteFetchedAt?: number;
 }

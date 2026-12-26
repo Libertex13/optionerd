@@ -7,6 +7,8 @@ import { formatSignedNumber, formatCurrency } from "@/lib/utils/formatting";
 interface LegSummary {
   label: string;
   maxProfit: number;
+  isUnlimitedProfit: boolean;
+  isUnlimitedLoss: boolean;
   maxLoss: number;
   plAtTarget: number | null;
 }
@@ -66,7 +68,7 @@ export function GreeksDisplay({
   summaryDateLabel = null,
   summaryApproximate = false,
 }: GreeksDisplayProps) {
-  const absMaxLoss = maxLoss !== null ? Math.abs(maxLoss) : null;
+  const absMaxLoss = !isUnlimitedLoss && maxLoss !== null ? Math.max(0, -maxLoss) : null;
   const hasTarget = profitAtTarget !== null && priceTarget !== null && priceTarget > 0;
   const showLegs = !mixedExpiry && legSummaries.length > 1;
 
@@ -80,9 +82,9 @@ export function GreeksDisplay({
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-px overflow-hidden rounded-md border border-border bg-border">
         <MetricCell
-          label="Contract Price"
-          value={formatCurrency(contractPrice)}
-          sub="per share (x100)"
+          label={contractPrice < 0 ? "Net option credit" : "Net option debit"}
+          value={formatCurrency(Math.abs(contractPrice))}
+          sub="all quantities included (x100)"
         />
         <MetricCell
           label="Break Even"
@@ -143,7 +145,7 @@ export function GreeksDisplay({
           {!hasTarget && (
             <MetricCell
               label="Max Risk"
-              value={formatCurrency(absMaxLoss ?? 0)}
+              value={isUnlimitedLoss ? "Unlimited" : formatCurrency(absMaxLoss ?? 0)}
               sub="total position"
             />
           )}
@@ -153,7 +155,7 @@ export function GreeksDisplay({
       {hasTarget && (
         <div className={`grid gap-px overflow-hidden rounded-md border border-border bg-border ${mixedExpiry ? "grid-cols-1" : "grid-cols-3"}`}>
           <MetricCell
-            label={`Profit at $${priceTarget.toFixed(0)}`}
+            label={`Profit at $${priceTarget.toFixed(2)}`}
             value={formatCurrency(profitAtTarget)}
             className={plColor(profitAtTarget)}
             sub={mixedExpiry && summaryDateLabel ? `at ${summaryDateLabel}` : undefined}
@@ -161,7 +163,7 @@ export function GreeksDisplay({
           {!mixedExpiry && (
             <MetricCell
               label="Max Risk"
-              value={formatCurrency(absMaxLoss ?? 0)}
+              value={isUnlimitedLoss ? "Unlimited" : formatCurrency(absMaxLoss ?? 0)}
               sub="total position"
             />
           )}
@@ -176,7 +178,7 @@ export function GreeksDisplay({
       )}
 
       {showLegs && (
-        <div className="rounded-md border border-border overflow-hidden">
+        <div className="rounded-md border border-border overflow-x-auto">
           <table className="w-full text-xs font-mono">
             <thead>
               <tr className="bg-muted/50 text-[10px] uppercase tracking-wider text-muted-foreground">
@@ -184,21 +186,20 @@ export function GreeksDisplay({
                 <th className="text-right px-3 py-1.5 font-medium">Max Profit</th>
                 <th className="text-right px-3 py-1.5 font-medium">Max Loss</th>
                 {hasTarget && (
-                  <th className="text-right px-3 py-1.5 font-medium">P&L at ${priceTarget.toFixed(0)}</th>
+                  <th className="text-right px-3 py-1.5 font-medium">P&L at ${priceTarget.toFixed(2)}</th>
                 )}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {legSummaries.map((leg, i) => {
-                const legUnlimited = leg.maxProfit > 100000;
                 return (
                   <tr key={i} className="bg-card">
                     <td className="px-3 py-1.5 font-semibold">{leg.label}</td>
                     <td className={`text-right px-3 py-1.5 ${plColor(leg.maxProfit)}`}>
-                      {legUnlimited ? "Unlimited" : formatCurrency(leg.maxProfit)}
+                      {leg.isUnlimitedProfit ? "Unlimited" : formatCurrency(leg.maxProfit)}
                     </td>
                     <td className={`text-right px-3 py-1.5 ${plColor(leg.maxLoss)}`}>
-                      {formatCurrency(leg.maxLoss)}
+                      {leg.isUnlimitedLoss ? "Unlimited" : formatCurrency(leg.maxLoss)}
                     </td>
                     {hasTarget && (
                       <td className={`text-right px-3 py-1.5 ${leg.plAtTarget !== null ? plColor(leg.plAtTarget) : ""}`}>
@@ -213,7 +214,7 @@ export function GreeksDisplay({
         </div>
       )}
 
-      <div className="relative grid grid-cols-5 gap-px overflow-hidden rounded-md border border-border bg-border">
+      <div className="relative grid grid-cols-3 gap-px md:grid-cols-5 overflow-hidden rounded-md border border-border bg-border">
         {(Object.entries(greeks) as [keyof Greeks, number][]).map(([name, value]) => (
           <div key={name} className="bg-card px-3 py-2">
             <div className="text-[10px] font-medium text-muted-foreground uppercase tracking-wider">

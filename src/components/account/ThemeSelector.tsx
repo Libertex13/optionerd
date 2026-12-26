@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Check } from "lucide-react";
 
 type Tint = "neutral" | "indigo" | "teal" | "violet";
@@ -100,17 +100,13 @@ function TintGrid({
   );
 }
 
+const subscribe = () => () => {};
+
 export function ThemeSelector() {
   const { resolvedTheme } = useTheme();
-  const [lightTint, setLightTint] = useState<Tint>("neutral");
-  const [darkTint, setDarkTint] = useState<Tint>("teal");
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setLightTint(readTint("light"));
-    setDarkTint(readTint("dark"));
-    setMounted(true);
-  }, []);
+  const [lightTint, setLightTint] = useState(() => readTint("light"));
+  const [darkTint, setDarkTint] = useState(() => readTint("dark"));
+  const mounted = useSyncExternalStore(subscribe, () => true, () => false);
 
   function pick(mode: Mode, tint: Tint) {
     try {

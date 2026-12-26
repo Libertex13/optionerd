@@ -86,7 +86,7 @@ export function AuthModal({ open, onClose }: AuthModalProps) {
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           {mode === "signin"
-            ? "Sign in to save and load your trades."
+            ? "Sign in to manage your account."
             : "Create a free account to save your strategies."}
         </p>
 

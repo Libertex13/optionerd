@@ -34,7 +34,7 @@ async function fetchAggs(
   url.searchParams.set("sort", "asc");
   url.searchParams.set("limit", "5000");
   url.searchParams.set("apiKey", getApiKey());
-  const res = await fetch(url.toString(), { next: { revalidate } });
+  const res = await fetch(url.toString(), { next: { revalidate }, signal: AbortSignal.timeout(8000) });
   if (!res.ok) {
     throw new Error(
       `Polygon aggs fetch failed for ${ticker}: ${res.status} ${res.statusText}`,
