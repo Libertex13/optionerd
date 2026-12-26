@@ -1,11 +1,13 @@
 export interface StockQuote {
+  source: "nasdaq" | "massive-prev-close";
+  asOfDate?: string;
   ticker: string;
   name: string;
   price: number;
-  change: number;
-  changePercent: number;
-  volume: number;
-  previousClose: number;
+  change: number | null;
+  changePercent: number | null;
+  volume: number | null;
+  previousClose: number | null;
   timestamp: number;
 }
 

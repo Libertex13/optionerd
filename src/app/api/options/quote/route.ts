@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { fetchNasdaqSpot } from "@/lib/quotes/nasdaq";
+import { fetchPreviousClose } from "@/lib/quotes/modeled";
 import type { StockQuote } from "@/types/market";
 
 export async function GET(request: Request) {
@@ -14,30 +15,32 @@ export async function GET(request: Request) {
   }
 
   try {
-    const price = await fetchNasdaqSpot(ticker);
-    if (!(price > 0)) throw new Error(`No delayed stock quote available for ${ticker}`);
-
+    const price = await fetchNasdaqSpot(ticker).catch(() => 0);
+    const bar = price > 0 ? null : await fetchPreviousClose(ticker);
     const quote: StockQuote = {
       ticker,
       name: "",
-      price,
-      change: 0,
-      changePercent: 0,
-      volume: 0,
-      previousClose: 0,
-      timestamp: Date.now(),
+      price: bar?.c ?? price,
+      source: bar ? "massive-prev-close" : "nasdaq",
+      asOfDate: bar ? new Date(bar.t).toISOString().slice(0, 10) : undefined,
+      timestamp: bar?.t ?? Date.now(),
+      volume: bar?.v ?? null,
+      previousClose: bar?.c ?? null,
+      change: null,
+      changePercent: null,
     };
 
     return NextResponse.json(quote, {
       headers: {
+        "X-Quote-Source": quote.source,
         "Cache-Control": "public, s-maxage=60, stale-while-revalidate=120",
       },
     });
-  } catch (error) {
-    console.error("Stock quote error:", error);
+  } catch {
+    console.warn(`[quotes] stock price unavailable for ${ticker}`);
     return NextResponse.json(
       { error: "Failed to fetch stock quote" },
-      { status: 500 },
+      { status: 503 },
     );
   }
 }

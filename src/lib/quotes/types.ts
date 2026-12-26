@@ -47,15 +47,15 @@ export interface NasdaqChainResponse {
 export interface NasdaqRow {
   expirygroup?: string;
   expiryDate?: string | null;
-  strike?: string | null;
-  c_Last?: string | null;
-  c_Bid?: string | null;
-  c_Ask?: string | null;
-  c_Volume?: string | null;
-  c_Openinterest?: string | null;
-  p_Last?: string | null;
-  p_Bid?: string | null;
-  p_Ask?: string | null;
-  p_Volume?: string | null;
-  p_Openinterest?: string | null;
+  strike?: string | number | null;
+  c_Last?: string | number | null;
+  c_Bid?: string | number | null;
+  c_Ask?: string | number | null;
+  c_Volume?: string | number | null;
+  c_Openinterest?: string | number | null;
+  p_Last?: string | number | null;
+  p_Bid?: string | number | null;
+  p_Ask?: string | number | null;
+  p_Volume?: string | number | null;
+  p_Openinterest?: string | number | null;
 }
