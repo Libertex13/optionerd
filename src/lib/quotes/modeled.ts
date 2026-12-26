@@ -4,28 +4,34 @@ import type { OptionChain, OptionChainExpiry, OptionContract } from "@/types/mar
 
 const origin = "https://api.massive.com";
 
-// The account includes contract metadata and IV, but may have no bid/ask.
-// Never use a last trade as a quote or let modeled prices into portfolio marks.
-export async function fetchModelChain(ticker: string): Promise<OptionChain> {
+async function load<T>(url: URL, signal: AbortSignal): Promise<T> {
   const key = process.env.MASSIVE_API_KEY;
   if (!key) throw new Error("Missing market data configuration");
-  const signal = AbortSignal.timeout(8_000);
-  async function load<T>(url: URL): Promise<T> {
-    if (url.origin !== origin) throw new Error("Unexpected pagination origin");
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${key}` },
-      next: { revalidate: 300 },
-      signal,
-    });
-    if (!response.ok) throw new Error(`Snapshot unavailable (${response.status})`);
-    return response.json();
-  }
+  if (url.origin !== origin) throw new Error("Unexpected pagination origin");
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${key}` },
+    next: { revalidate: 300 },
+    signal,
+  });
+  if (!response.ok) throw new Error(`Snapshot unavailable (${response.status})`);
+  return response.json();
+}
 
-  const previous = await load<MassivePrevDayResponse>(new URL(`/v2/aggs/ticker/${ticker}/prev`, origin));
+export async function fetchPreviousClose(ticker: string, signal = AbortSignal.timeout(4_000)) {
+  const url = new URL(`/v2/aggs/ticker/${ticker}/prev`, origin);
+  const previous = await load<MassivePrevDayResponse>(url, signal);
   const bar = previous.results?.[0];
   if (!bar || !(bar.c > 0) || !Number.isFinite(bar.c) || !Number.isFinite(bar.t)) {
     throw new Error("Missing previous close");
   }
+  return bar;
+}
+
+// The account includes contract metadata and IV, but may have no bid/ask.
+// Never use a last trade as a quote or let modeled prices into portfolio marks.
+export async function fetchModelChain(ticker: string): Promise<OptionChain> {
+  const signal = AbortSignal.timeout(8_000);
+  const bar = await fetchPreviousClose(ticker, signal);
   const today = new Date().toISOString().slice(0, 10);
   const start = Date.parse(today);
   const url = new URL(`/v3/snapshot/options/${ticker}`, origin);
@@ -41,7 +47,7 @@ export async function fetchModelChain(ticker: string): Promise<OptionChain> {
   let next: URL | undefined = url;
   let lastExpiry = "";
   for (let page = 0; next && page < 4; page++) {
-    const data: MassiveSnapshotResponse = await load(next);
+    const data: MassiveSnapshotResponse = await load(next, signal);
     for (const row of data.results ?? []) {
       const { expiration_date: expiry, strike_price: strike, contract_type: type,
         shares_per_contract: shares, ticker: symbol } = row.details;

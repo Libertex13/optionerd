@@ -6,6 +6,8 @@ The public site runs with portfolio and pricing disabled by default. Keep both N
 
 - Nasdaq supplies delayed chains. OptionWatch is a last fallback when a valid stock price is available. Midpoints require a positive bid and a non-crossed ask.
 - If Nasdaq is unavailable, the calculator can use Massive's previous stock close, selected contracts and IV. This path is limited to four pages within 60 days and drops a potentially incomplete final expiry. It supplies no executable prices. The calculator shows a date and a model label. Portfolio marks do not use this fallback.
+- A Nasdaq timeout, access denial, rate limit or server failure pauses new Nasdaq calls across chain and stock requests for one minute by default. A fresh request after the cooldown retries the provider. A missing symbol does not trigger a market-wide pause.
+- The stock quote endpoint labels a previous close with X-Quote-Source set to massive-prev-close and includes the bar date in asOfDate. Unavailable changes are null.
 - Without market data, manual entry works from the underlying card. Premium overrides stay fixed as spot and IV change. Shared links open as editable snapshots.
 
 ## Checks after deployment

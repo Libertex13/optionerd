@@ -1,7 +1,7 @@
 import "server-only";
 import type { OptionChain } from "@/types/market";
 import { fetchOptionwatchChain } from "./optionwatch";
-import { fetchNasdaqChain, fetchNasdaqSpot } from "./nasdaq";
+import { fetchNasdaqChain, fetchNasdaqSpot, NasdaqPaused } from "@/lib/quotes/nasdaq";
 import { fetchModelChain } from "@/lib/quotes/modeled";
 import { cacheGet, cacheSet } from "./cache";
 
@@ -51,7 +51,7 @@ export interface ChainResult {
  */
 export async function getOptionChain(ticker: string): Promise<ChainResult> {
   const t = ticker.toUpperCase();
-  const cacheKey = `chain:v2:${t}`;
+  const cacheKey = `chain:v3:${t}`;
   const cached = await cacheGet<ChainResult>(cacheKey);
   if (cached) return cached;
 
@@ -61,13 +61,13 @@ export async function getOptionChain(ticker: string): Promise<ChainResult> {
   const request = (async () => {
     try {
       const chain = await fetchNasdaqChain(t);
-      chain.expirations = chain.expirations.filter(e => e.calls.length && e.puts.length);
-      if (!(chain.underlyingPrice > 0) || !chain.expirations.length) throw new Error("Incomplete chain");
       const result: ChainResult = { chain, source: "nasdaq" };
       await cacheSet(cacheKey, result, FULL_CHAIN_TTL_SECONDS);
       return result;
     } catch (err) {
-      console.warn(`[quotes] nasdaq failed for ${t}: ${(err as Error).message}`);
+      if (!(err instanceof NasdaqPaused)) {
+        console.warn(`[quotes] nasdaq failed for ${t}: ${(err as Error).message}`);
+      }
     }
 
     try {
