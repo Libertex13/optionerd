@@ -6,6 +6,8 @@ import { Menu, X } from "lucide-react";
 import { features } from "@/lib/features";
 
 const links = [
+  { href: "/strategies", label: "Strategies" },
+  { href: "/learn", label: "Learn" },
   { href: "/calculator/long-call", label: "Long Call" },
   { href: "/calculator/long-put", label: "Long Put" },
   { href: "/calculator/covered-call", label: "Covered Call" },

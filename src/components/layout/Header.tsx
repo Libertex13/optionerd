@@ -8,6 +8,7 @@ import { features } from "@/lib/features";
 
 const navLinks = [
   { href: "/strategies", label: "Strategies" },
+  { href: "/learn", label: "Learn" },
   { href: "/calculator/iron-condor", label: "Iron Condor" },
   { href: "/calculator/bull-call-spread", label: "Spreads" },
   { href: "/calculator/covered-call", label: "Covered Call" },
@@ -39,7 +40,7 @@ export function Header() {
             priority
           />
         </Link>
-        <nav className="hidden md:flex items-center gap-5 font-mono text-sm text-muted-foreground">
+        <nav className="hidden lg:flex items-center gap-4 font-mono text-sm text-muted-foreground">
           {navLinks.map((link) => (
             <Fragment key={link.href}>
               <Link href={link.href} className="hover:text-foreground transition-colors">
@@ -52,7 +53,7 @@ export function Header() {
           <span className="h-4 w-px bg-border" />
           <UserMenu />
         </nav>
-        <div className="flex md:hidden items-center gap-3">
+        <div className="flex lg:hidden items-center gap-3">
           <UserMenu />
           <ThemeToggle />
           <MobileNav />
