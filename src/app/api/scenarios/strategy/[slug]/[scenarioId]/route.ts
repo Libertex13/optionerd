@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { matchesReview } from "@/lib/scenarios/review";
-import { getScenariosForStrategy } from "@/lib/scenarios/registry";
+import { getExamples } from "@/lib/scenarios/registry";
+import { priceModel } from "@/lib/pricing/scenario";
 import {
   getHistoricalOption,
   getHistoricalUnderlying,
@@ -11,10 +12,13 @@ export async function GET(
   ctx: { params: Promise<{ slug: string; scenarioId: string }> },
 ) {
   const { slug, scenarioId } = await ctx.params;
-  const list = getScenariosForStrategy(slug);
-  const cfg = list.find((s) => s.id === scenarioId);
+  const examples = getExamples(slug);
+  if (examples?.model.id === scenarioId) {
+    return NextResponse.json(priceModel(examples.model));
+  }
+  const cfg = examples?.history;
 
-  if (!cfg) {
+  if (!cfg || cfg.id !== scenarioId) {
     return NextResponse.json({ error: "Scenario not found" }, { status: 404 });
   }
 

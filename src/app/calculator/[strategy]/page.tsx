@@ -6,7 +6,8 @@ import {
   getAllStrategySlugs,
 } from "@/lib/strategies/definitions";
 import { strategyTemplates } from "@/lib/strategies/templates";
-import { getScenariosForStrategy } from "@/lib/scenarios/registry";
+import { getExamples } from "@/lib/scenarios/registry";
+import { priceModel } from "@/lib/pricing/scenario";
 import { ScenarioPlayer } from "@/components/scenarios/ScenarioPlayer";
 import { DisclaimerNote } from "@/components/shared/DisclaimerNote";
 import { Separator } from "@/components/ui/separator";
@@ -56,16 +57,15 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
     notFound();
   }
 
-  const scenarios = getScenariosForStrategy(def.slug);
-  const showScenario = scenarios.length > 0;
+  const examples = getExamples(def.slug);
 
   // Numbered in sequence so the page still reads 01 · 02 · 03 for strategies
   // that don't have a scenario yet.
   const section = {
     calculator: "01",
     scenario: "02",
-    whenToUse: showScenario ? "03" : "02",
-    breakdown: showScenario ? "04" : "03",
+    whenToUse: examples ? "03" : "02",
+    breakdown: examples ? "04" : "03",
   };
 
   const jsonLd = {
@@ -112,6 +112,11 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
             <p className="mt-2 max-w-[62ch] text-[13px] text-muted-foreground md:mt-3 md:text-base">
               {def.description}
             </p>
+            {examples && (
+              <a href="#example" className="inline-flex min-h-11 items-center gap-2 text-sm font-medium underline underline-offset-4">
+                Walk through a trade <span aria-hidden>↓</span>
+              </a>
+            )}
           </div>
           <div className="flex flex-wrap gap-1.5">
             <span
@@ -120,7 +125,7 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
               {def.sentiment}
             </span>
             <span className="font-mono text-[10.5px] uppercase tracking-wider px-2 py-1 rounded border border-border text-muted-foreground">
-              Defined risk
+              {def.slug === "short-strangle" ? "Undefined risk" : "Defined risk"}
             </span>
             <span className="font-mono text-[10.5px] uppercase tracking-wider px-2 py-1 rounded border border-border text-muted-foreground">
               {def.includeStockLeg ? "Stock + option" : "Options only"}
@@ -152,18 +157,18 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
         />
 
         {/* Scenario */}
-        {showScenario ? (
-          <>
+        {examples ? (
+          <section id="example" className="scroll-mt-4">
             <SectionHead
               number={section.scenario}
               title="Practical example"
-              sub="Historical daily closes from Massive. Legs can trade at different times. P/L uses closing marks before fees and may differ from expiration payoff."
             />
             <ScenarioPlayer
-              strategySlug={def.slug}
-              scenarioId={scenarios[0]!.id}
+              key={def.slug}
+              model={priceModel(examples.model)}
+              historyId={examples.history?.id}
             />
-          </>
+          </section>
         ) : null}
 
         {/* What it is */}

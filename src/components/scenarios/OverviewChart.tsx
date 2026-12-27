@@ -1,331 +1,96 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useTheme } from "next-themes";
-import type {
-  CandlestickData,
-  ISeriesMarkersPluginApi,
-  SeriesMarker,
-  Time,
-} from "lightweight-charts";
-import type {
-  ScenarioCandle,
-  ScenarioConfig,
-  DecisionPoint,
-} from "@/lib/scenarios/types";
+import { useId, useState } from "react";
+import { Area, AreaChart, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import type { Position, Snapshot } from "@/components/scenarios/MomentCard";
+import { fmtDateShort, fmtMoney, fmtPL } from "@/lib/scenarios/math";
+import type { ScenarioData } from "@/lib/scenarios/types";
 import { cn } from "@/lib/utils";
-import type { MomentKind } from "@/lib/scenarios/types";
-import { readScenarioAccent, readScenarioAccentRgba } from "@/lib/scenarios/colors";
 
-function defaultKindLabel(kind: MomentKind): string {
-  switch (kind) {
-    case "entry":
-      return "Entry";
-    case "adjust":
-      return "Adjust";
-    case "exit":
-      return "Exit";
-    case "event":
-      return "Event";
-    case "decay":
-      return "Hold";
-  }
-}
+const charts = ["Expiry P/L", "Stock", "Trade P/L"] as const;
+type Chart = typeof charts[number];
 
-function buildMarkers(
-  decisions: DecisionPoint[],
-  activeIdx: number,
-): SeriesMarker<Time>[] {
-  const activeColor = readScenarioAccent();
-  const inactiveColor = readScenarioAccentRgba(0.85);
-  return decisions.map((d, i) => {
-    const isActive = i === activeIdx;
-    return {
-      time: d.date as Time,
-      position: "aboveBar",
-      shape: "circle",
-      color: isActive ? activeColor : inactiveColor,
-      text: `${i + 1}`,
-      size: isActive ? 2 : 1.4,
-    };
-  });
-}
-
-type OverviewChartProps = {
-  config: ScenarioConfig;
-  underlying: ScenarioCandle[];
-  breakEven: number | null;
-  activeDate: string | null;
-  onJumpToMoment: (index: number) => void;
-};
-
-export function OverviewChart({
-  config,
-  underlying,
-  breakEven,
-  activeDate,
-  onJumpToMoment,
-}: OverviewChartProps) {
-  const chartHostRef = useRef<HTMLDivElement>(null);
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
-  const [chartLayout, setChartLayout] = useState<{
-    priceScaleWidth: number;
-    timeScaleHeight: number;
-    plotWidth: number;
-    decisionX: (number | null)[];
-  }>({
-    priceScaleWidth: 0,
-    timeScaleHeight: 0,
-    plotWidth: 0,
-    decisionX: config.decisions.map(() => null),
-  });
-
-  const activeIdx = config.decisions.findIndex(
-    (d: DecisionPoint) => d.date === activeDate,
-  );
-
-  useEffect(() => {
-    const host = chartHostRef.current;
-    if (!host || underlying.length === 0) return;
-    let disposed = false;
-    let cleanup: (() => void) | null = null;
-
-    (async () => {
-      const lw = await import("lightweight-charts");
-      if (disposed || !host) return;
-      host.innerHTML = "";
-
-      const chart = lw.createChart(host, {
-        layout: {
-          background: { type: lw.ColorType.Solid, color: "transparent" },
-          textColor: "rgba(148, 148, 148, 1)",
-          fontFamily:
-            "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
-          fontSize: 11,
-        },
-        grid: {
-          vertLines: { color: "rgba(148,148,148,0.08)" },
-          horzLines: { color: "rgba(148,148,148,0.08)" },
-        },
-        rightPriceScale: { borderColor: "rgba(148,148,148,0.12)" },
-        timeScale: {
-          borderColor: "rgba(148,148,148,0.12)",
-          timeVisible: false,
-          secondsVisible: false,
-        },
-        autoSize: true,
-        crosshair: { mode: 1 },
-      });
-
-      const series = chart.addSeries(lw.CandlestickSeries, {
-        upColor: "#22c55e",
-        downColor: "#ef4444",
-        borderUpColor: "#16a34a",
-        borderDownColor: "#dc2626",
-        wickUpColor: "#16a34a",
-        wickDownColor: "#dc2626",
-        priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-      });
-
-      series.setData(
-        underlying.map((c) => ({
-          time: c.date as Time,
-          open: c.open,
-          high: c.high,
-          low: c.low,
-          close: c.close,
-        })) as CandlestickData<Time>[],
-      );
-
-      for (const leg of config.legs) {
-        series.createPriceLine({
-          price: leg.strike,
-          color:
-            leg.side === "long"
-              ? "rgba(34,197,94,0.55)"
-              : "rgba(239,68,68,0.55)",
-          lineWidth: 1,
-          lineStyle: 2,
-          axisLabelVisible: true,
-          title: `${leg.side === "long" ? "L" : "S"} ${leg.strike}`,
-        });
-      }
-
-      if (breakEven != null) {
-        const accentSoft = readScenarioAccentRgba(0.6);
-        series.createPriceLine({
-          price: breakEven,
-          color: accentSoft,
-          lineWidth: 1,
-          lineStyle: 1,
-          axisLabelVisible: true,
-          axisLabelColor: readScenarioAccent(),
-          axisLabelTextColor: "#ffffff",
-          title: `BE ${breakEven.toFixed(2)}`,
-        });
-      }
-
-      // Pivotal-moment markers — circles anchored to candles, with the
-      // moment's number as text. Active styling is updated via the
-      // separate effect below that watches activeIdx.
-      markersRef.current = lw.createSeriesMarkers(
-        series,
-        buildMarkers(config.decisions, -1),
-      );
-
-      const ts = chart.timeScale();
-
-      // Auto-zoom around the pivotal moments: buffer = 25% of the moment span
-      // on the left, 40% on the right (so post-trade context is visible).
-      // Falls back to fitContent if there are no decisions.
-      const decisions = config.decisions;
-      if (decisions.length > 0 && underlying.length > 0) {
-        const firstMs = new Date(decisions[0]!.date + "T00:00:00Z").getTime();
-        const lastMs = new Date(
-          decisions[decisions.length - 1]!.date + "T00:00:00Z",
-        ).getTime();
-        const minSpanMs = 45 * 86_400_000; // floor at 45 days so single moments don't render too tight
-        const spanMs = Math.max(lastMs - firstMs, minSpanMs);
-        const targetFromMs = firstMs - spanMs * 1.0;
-        const targetToMs = lastMs + spanMs * 1.3;
-
-        const dataFromMs = new Date(
-          underlying[0]!.date + "T00:00:00Z",
-        ).getTime();
-        const dataToMs = new Date(
-          underlying[underlying.length - 1]!.date + "T00:00:00Z",
-        ).getTime();
-
-        const visFromMs = Math.max(targetFromMs, dataFromMs);
-        const visToMs = Math.min(targetToMs, dataToMs);
-        const visFrom = new Date(visFromMs).toISOString().slice(0, 10);
-        const visTo = new Date(visToMs).toISOString().slice(0, 10);
-
-        ts.setVisibleRange({ from: visFrom as Time, to: visTo as Time });
-      } else {
-        ts.fitContent();
-      }
-
-
-      const updateLayout = () => {
-        if (disposed || !host) return;
-        const priceScale = chart.priceScale("right");
-        const nextWidth = priceScale.width();
-        const nextHeight = ts.height();
-        const nextPlotWidth = Math.max(0, host.clientWidth - nextWidth);
-        const nextCoords = config.decisions.map((d) =>
-          ts.timeToCoordinate(d.date as Time),
-        );
-        setChartLayout((prev) => {
-          const same =
-            prev.priceScaleWidth === nextWidth &&
-            prev.timeScaleHeight === nextHeight &&
-            prev.plotWidth === nextPlotWidth &&
-            prev.decisionX.length === nextCoords.length &&
-            prev.decisionX.every((c, i) => c === nextCoords[i]);
-          return same
-            ? prev
-            : {
-                priceScaleWidth: nextWidth,
-                timeScaleHeight: nextHeight,
-                plotWidth: nextPlotWidth,
-                decisionX: nextCoords,
-              };
-        });
-      };
-
-      const kickoff = window.setTimeout(updateLayout, 0);
-      ts.subscribeVisibleTimeRangeChange(updateLayout);
-      ts.subscribeSizeChange(updateLayout);
-
-      cleanup = () => {
-        window.clearTimeout(kickoff);
-        ts.unsubscribeVisibleTimeRangeChange(updateLayout);
-        ts.unsubscribeSizeChange(updateLayout);
-        markersRef.current?.detach();
-        markersRef.current = null;
-        chart.remove();
-      };
-    })();
-
-    return () => {
-      disposed = true;
-      if (cleanup) cleanup();
-    };
-  }, [underlying, config, breakEven, isDark]);
-
-  // Update marker styling when the active moment changes (without rebuilding chart)
-  useEffect(() => {
-    if (markersRef.current) {
-      markersRef.current.setMarkers(buildMarkers(config.decisions, activeIdx));
-    }
-  }, [activeIdx, config.decisions]);
-
+export function OverviewChart({ data, snapshot, position }: {
+  data: ScenarioData; snapshot: Snapshot; position: Position;
+}) {
+  const [chart, setChart] = useState<Chart>("Expiry P/L");
+  const gradient = useId();
+  const expiry = chart === "Expiry P/L";
+  const stock = chart === "Stock";
+  const { spot, date, expiryPnl } = snapshot;
+  const { strikes, breakEvens, payoff } = position;
+  const range = [spot, ...strikes, ...breakEvens];
+  const padding = Math.max(spot * 0.05, (Math.max(...range) - Math.min(...range)) / 4);
+  const low = Math.max(0, Math.floor(Math.min(...range) - padding));
+  const high = Math.ceil(Math.max(...range) + padding);
+  const prices = [...new Set([low, ...range, high])].sort((a, b) => a - b);
+  const points = expiry
+    ? prices.map(x => ({ x, y: payoff(x).profitLoss }))
+    : data.underlying
+      .filter(point => point.date <= date && (stock || (point.date >= data.config.from &&
+        data.legPrices.every(series => series.some(p => p.date === point.date)))))
+      .map(point => ({ x: Date.parse(point.date), y: stock ? point.close : position.snapshot(point.date).pnl }));
+  const current = expiry ? { x: spot, y: expiryPnl } : points[points.length - 1];
+  const min = Math.min(...points.map(p => p.y));
+  const max = Math.max(...points.map(p => p.y));
+  const pad = Math.max(1, (max - min) * 0.1);
+  const xLabel = (x: number) => expiry ? fmtMoney(x, Number.isInteger(x) ? 0 : 2) : fmtDateShort(new Date(x).toISOString().slice(0, 10)).split(",")[0];
+  const yTicks = !stock && min < 0 && max > 0 ? [min, 0, max] : [min, (min + max) / 2, max];
+  const yLabel = (y: number) => stock ? fmtMoney(y) : fmtPL(y);
+  const description = expiry
+    ? `At expiry with ${data.config.ticker} at ${fmtMoney(spot)} · ${fmtPL(expiryPnl)}`
+    : `${chart} on ${fmtDateShort(date)} · ${yLabel(current.y)}`;
   return (
-    <div className="relative">
-      <div
-        ref={chartHostRef}
-        className="h-72 md:h-88 w-full"
-        aria-label={`${config.ticker} historical candle chart`}
-      />
-
-      <div
-        className="absolute left-0 top-0 pointer-events-none"
-        style={{
-          right: chartLayout.priceScaleWidth,
-          bottom: chartLayout.timeScaleHeight,
-        }}
-      >
-        {chartLayout.decisionX.map((x, i) =>
-          x == null ? null : (
-            <div
-              key={i}
-              className={cn(
-                "absolute top-0 bottom-0 w-px border-l border-dashed",
-                activeIdx === i
-                  ? "border-scenario-accent/70"
-                  : "border-scenario-accent/25",
-              )}
-              style={{ left: `${x}px` }}
-            />
-          ),
-        )}
+    <div className="mt-4">
+      <div role="group" aria-label="Chart view" className="flex rounded-lg border p-0.5">
+        {charts.map(name => (
+          <button key={name} type="button" aria-pressed={chart === name} onClick={() => setChart(name)}
+            className={cn("min-h-11 flex-1 rounded-md text-xs font-medium sm:text-sm",
+              chart === name ? "bg-muted text-foreground" : "text-foreground/75 hover:bg-accent")}>{name}</button>
+        ))}
       </div>
-
-      {/* Legend strip below the chart — pairs numbers with moment labels */}
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
-        {config.decisions.map((d, i) => {
-          const isActive = activeIdx === i;
-          const label = d.shortLabel ?? defaultKindLabel(d.kind);
-          return (
-            <button
-              key={i}
-              type="button"
-              onClick={() => onJumpToMoment(i)}
-              className={cn(
-                "inline-flex items-center gap-1.5 transition-colors",
-                isActive
-                  ? "text-foreground"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              <span
-                className={cn(
-                  "inline-flex h-4 w-4 items-center justify-center rounded-full border text-[10px] font-bold",
-                  isActive
-                    ? "bg-scenario-accent text-white border-scenario-accent"
-                    : "bg-card text-scenario-accent border-scenario-accent/60",
-                )}
-              >
-                {i + 1}
-              </span>
-              <span className="tracking-tight">{label}</span>
-            </button>
-          );
-        })}
+      {points.length === 1 ? (
+        <p className="my-4 rounded-lg bg-muted/40 p-4 text-sm">
+          This is the entry point. Choose the next step to see how {stock ? "the stock price" : "the position’s P/L"} changes.
+        </p>
+      ) : (
+      <div role="img" aria-label={description} className="mt-3 h-44 text-foreground/80 md:h-50">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 280, height: 176 }}>
+          <AreaChart data={points} margin={{ left: 0, right: 20, bottom: 0, top: 8 }} accessibilityLayer={false}>
+            <defs>
+              <linearGradient id={gradient} x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="var(--scenario-accent)" stopOpacity={0.28}/>
+                <stop offset="100%" stopColor="var(--scenario-accent)" stopOpacity={0.03}/>
+              </linearGradient>
+            </defs>
+            <XAxis type="number" dataKey="x" domain={["dataMin", "dataMax"]} tickFormatter={xLabel}
+              ticks={expiry ? [low, ...new Set(strikes.toSorted((a, b) => a - b)), high] : points.map(p => p.x)}
+              tickLine={false} axisLine={false} fontSize={11} stroke="currentColor" minTickGap={20}/>
+            <YAxis type="number" width={60} domain={[min - pad, max + pad]} ticks={[...new Set(yTicks)]}
+              tickFormatter={y => fmtMoney(y, stock ? 2 : 0)} axisLine={false} tickLine={false} fontSize={11} stroke="currentColor"/>
+            {!stock && <ReferenceLine y={0} stroke="currentColor" strokeDasharray="4 4" strokeOpacity={0.6}/>}
+            <Tooltip content={({ active, payload }) => {
+              const point = payload?.[0]?.payload;
+              if (!active || !point) return null;
+              return <div className="rounded border bg-card px-2 py-1 font-mono text-xs text-foreground">
+                {expiry ? fmtMoney(point.x) : xLabel(point.x)} · {yLabel(point.y)}
+              </div>;
+            }}/>
+            <Area type="linear" dataKey="y" stroke="var(--scenario-accent)" strokeWidth={2}
+              fill={`url(#${gradient})`} baseValue={stock ? "dataMin" : 0} isAnimationActive={false}
+              dot={!expiry && data.source === "hypothetical" ? { r: 3, fill: "var(--scenario-accent)" } : false}/>
+            {expiry && <ReferenceLine x={spot} stroke="currentColor" strokeOpacity={0.5} strokeDasharray="3 4"/>}
+            <ReferenceDot x={current.x} y={current.y} r={5} fill="var(--scenario-accent)" stroke="var(--card)" strokeWidth={2}/>
+          </AreaChart>
+        </ResponsiveContainer>
       </div>
+      )}
+      <p className="text-sm font-medium">{description}</p>
+      <p className="mt-1 text-xs text-foreground/75">
+        {expiry ? `Break-even · ${breakEvens.map(price => fmtMoney(price)).join(" / ")}`
+          : data.source === "hypothetical" ? "Hypothetical checkpoints through this step"
+            : stock ? "Daily closes through this step" : "Only days with closing trades for every leg"}
+      </p>
     </div>
   );
 }

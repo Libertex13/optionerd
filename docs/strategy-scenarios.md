@@ -3,11 +3,11 @@
 Source material for the interactive scenario walkthroughs that go on each strategy page.
 Each entry captures Nacho's scenario as he described it — the dilemma, the trader's thought process, the lesson. Keep these in Nacho's framing; polish happens when they're built into pages.
 
-The player shows historical daily closes from Massive. Each leg can trade at a different time, so the combined mark can differ from an executable spread price or the intrinsic payoff at expiration. P/L excludes fees and slippage.
+All 13 strategy pages have a hypothetical exercise. Seven also lead with a reviewed historical replay when the data is available. The player reveals one decision at a time. Historical stock and P/L paths stop at the current decision. The expiry diagram compares possible outcomes at different stock prices for the unchanged position.
 
-Only publish a scenario through [the registry](../src/lib/scenarios/registry.ts) once every decision date has been reviewed. Record the stock and option closes in leg order in [the review data](../src/lib/scenarios/review.ts). The API checks each decision against those values. If a date falls outside the available history or a price changes, it withholds the replay. Recheck the lesson against the source before updating the review data. Leave unavailable examples out of the registry.
+Historical replays use Massive daily closes. Each leg can trade at a different time, so a mark can differ from both an executable spread price and the intrinsic payoff. P/L excludes fees and slippage. Confirm redistribution rights before adding market data. Register a replay only after checking all decisions against the source and recording the stock and option closes in leg order in [the review data](../src/lib/scenarios/review.ts). The API returns 503 for missing or changed decision prices. The player then offers a retry and shows a separate XYZ exercise. Never patch a missing close with a model or a prior trade.
 
-For each strategy, mark one scenario as **canonical** (the one the strategy page leads with) and the rest as secondary (additional scenarios shown further down or on a "more scenarios" view).
+For a new strategy, add an XYZ exercise to [the registry](../src/lib/scenarios/registry.ts). Specify the strikes, quantities, four stock prices and annual IV percentages with [hypothetical](../src/lib/scenarios/hypothetical.ts). [Pricing](../src/lib/pricing/scenario.ts) uses Black-Scholes with 28, 21, 7 and 0 calendar days left, a 365-day year, zero interest and dividends and the same IV for each leg at a step. Prices round to cents before multiplication by 100. At expiration the engine uses intrinsic value. Add independent expected values in [the catalog tests](../src/lib/scenarios/review.test.ts) and run `pnpm test run`.
 
 ---
 
@@ -19,7 +19,7 @@ You put the spread on and the underlying rips in your direction almost immediate
 
 Now you're stuck waiting for time decay to eat the short leg's extrinsic value so you can realize the profit. But every day you wait, you also risk the stock falling back down and giving the gains back.
 
-**What the user learns:** max profit isn't realized until near expiration. A fast favorable move is actually the *worst* P/L trajectory short-term — the long leg caps at spread width while the short leg bleeds. The real decision is: close early at a fraction of max profit with reduced risk, or hold through time decay and accept re-tracement risk.
+**What the user learns** — Even above the upper strike, the short call can carry enough time value to keep the spread below its full width. Compare the remaining upside with the gain a reversal could erase.
 
 ### Secondary scenario: legging into the spread
 
@@ -53,10 +53,10 @@ Done well, you end up with a spread at much better net pricing than putting it o
 
 ---
 
-## Scenarios still to be written
+## Ideas for additional scenarios
 
 - Bull call spread: a third scenario for when the trade goes wrong (stock drops, how to cut vs repair)
-- Covered call, iron condor, cash-secured put, long call, long put, vertical spreads (put credit / call credit / put debit), calendar, diagonal, straddle, strangle, butterfly, ratio spreads, PMCC
+- Future strategies could include cash-secured puts, calendars, diagonals, ratio spreads and PMCC.
 
 (Nacho adds scenarios here as he describes them; I translate them into this format.)
 
@@ -67,4 +67,4 @@ Done well, you end up with a spread at much better net pricing than putting it o
 - Write from the perspective of a real trader managing a real position, not a textbook.
 - Be honest about R/R tradeoffs — if closing early leaves money on the table but reduces risk, say so.
 - Dynamic management (scaling in, scaling out, rolling, converting, cutting) is the differentiator — most existing educational content stops at "here's the payoff at expiration." These scenarios are what fills that gap.
-- Real historical option prices are available via Massive Starter (2 years back). Label data source on the rendered component so users know it's real, not theoretical.
+- Massive history rolls forward. Keep the source visible and recheck availability before relying on a replay.

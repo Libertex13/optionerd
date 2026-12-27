@@ -1,350 +1,170 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
+import { scenarioPosition } from "@/lib/pricing/scenario";
+import { fmtDateShort, fmtMoney, fmtPL } from "@/lib/scenarios/math";
 import type { ScenarioData } from "@/lib/scenarios/types";
-import {
-  candleAtOrBefore,
-  combinedEntryValue as computeEntryValue,
-  combinedProfitLossAt,
-  computeSnapshot,
-  fmtDateShort,
-  fmtPL,
-  verticalDebitBreakEven,
-} from "@/lib/scenarios/math";
-import { OverviewChart } from "./OverviewChart";
-import { MomentCard } from "./MomentCard";
 import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
+import { OverviewChart } from "@/components/scenarios/OverviewChart";
+import { MomentCard, pnlTone } from "@/components/scenarios/MomentCard";
+import { NerdSays } from "@/components/scenarios/NerdNarrator";
 
-type ScenarioPlayerProps = {
-  strategySlug: string;
-  scenarioId: string;
-  className?: string;
-};
+const control = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-accent disabled:opacity-40";
 
-type LoadState =
-  | { kind: "loading" }
-  | { kind: "error" }
-  | { kind: "ready"; data: ScenarioData };
-
-export function ScenarioPlayer({
-  strategySlug,
-  scenarioId,
-  className,
-}: ScenarioPlayerProps) {
-  const [state, setState] = useState<LoadState>({ kind: "loading" });
-  const requestIdRef = useRef(0);
+export function ScenarioPlayer({ model, historyId }: { model: ScenarioData; historyId?: string }) {
+  const [attempt, setAttempt] = useState(0);
+  const [history, setHistory] = useState<ScenarioData | "loading" | "error">("loading");
+  const [useModel, setUseModel] = useState(!historyId);
+  const slug = model.config.strategySlug;
 
   useEffect(() => {
-    const reqId = ++requestIdRef.current;
-    fetch(`/api/scenarios/strategy/${strategySlug}/${scenarioId}`)
-      .then(async (r) => {
-        if (!r.ok) throw new Error("Unavailable");
-        return (await r.json()) as ScenarioData;
-      })
-      .then((data) => {
-        if (requestIdRef.current !== reqId) return;
-        setState({ kind: "ready", data });
+    if (!historyId) return;
+    const controller = new AbortController();
+    fetch(`/api/scenarios/strategy/${slug}/${historyId}`, {
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    })
+      .then(async response => {
+        if (!response.ok) throw new Error("Unavailable");
+        const data: ScenarioData = await response.json();
+        if (data.source !== "massive-historical" || data.config.id !== historyId ||
+            data.config.strategySlug !== slug) throw new Error("Unexpected replay");
+        if (!controller.signal.aborted) setHistory(data);
       })
       .catch(() => {
-        if (requestIdRef.current !== reqId) return;
-        track("Scenario unavailable", strategySlug);
-        setState({ kind: "error" });
+        if (controller.signal.aborted) return;
+        track("Scenario unavailable", slug);
+        setHistory("error");
       });
-  }, [strategySlug, scenarioId]);
+    return () => controller.abort();
+  }, [slug, historyId, attempt]);
 
-  if (state.kind === "loading") {
-    return (
-      <div
-        className={cn(
-          "rounded-lg border border-border bg-card p-8 text-center text-sm text-muted-foreground",
-          className,
-        )}
-      >
-        Loading scenario data…
-      </div>
-    );
-  }
-
-  if (state.kind === "error") {
-    return <p className="text-sm text-muted-foreground">Historical prices are unavailable for this example. You can still model the strategy above.</p>;
-  }
-
-  return <ScenarioShell data={state.data} className={className} />;
-}
-
-function ScenarioShell({
-  data,
-  className,
-}: {
-  data: ScenarioData;
-  className?: string;
-}) {
-  const { config, underlying, legPrices } = data;
-
-  const breakEven = useMemo(
-    () => verticalDebitBreakEven(config, legPrices),
-    [config, legPrices],
-  );
-
-  const entryV = useMemo(
-    () => computeEntryValue(config, legPrices),
-    [config, legPrices],
-  );
-
-  /** Close on (or just after) the entry date — anchors the "Δ from entry" hint. */
-  const entryClose = useMemo(() => {
-    const entryDate = config.decisions[0]?.date ?? config.from;
-    const match = underlying.find((c) => c.date >= entryDate);
-    return match?.close ?? null;
-  }, [underlying, config.decisions, config.from]);
-
-  /** P/L series across the scenario window, including stock legs when present. */
-  const pnlSeries = useMemo(() => {
-    return underlying
-      .filter((c) => c.date >= config.from && c.date <= config.to &&
-        legPrices.every(prices => prices.some(p => p.date === c.date)))
-      .map((c) => {
-        const pnl = combinedProfitLossAt(config, underlying, legPrices, c.date) ?? 0;
-        return { date: c.date, pnl };
-      });
-  }, [underlying, config, legPrices]);
-
-  const snapshots = useMemo(
-    () =>
-      config.decisions.map((d) =>
-        computeSnapshot(config, underlying, legPrices, d.date, breakEven),
-      ),
-    [config, underlying, legPrices, breakEven],
-  );
-
-  const [activeIdx, setActiveIdx] = useState(0);
-  const activeMoment = config.decisions[activeIdx] ?? null;
-
-  const jumpToMoment = (i: number) => {
-    track("Scenario explored", config.strategySlug);
-    setActiveIdx(i);
-    if (typeof document !== "undefined") {
-      const el = document.getElementById(`moment-${i}`);
-      if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-  };
-
-  const finalSnapshot = snapshots[snapshots.length - 1];
-  const finalCandle = candleAtOrBefore(underlying, config.to);
-
+  const loading = history === "loading" && !useModel;
+  const data = useModel || typeof history === "string" ? model : history;
+  const hypothetical = data.source === "hypothetical";
   return (
-    <div
-      className={cn(
-        "rounded-lg border border-border bg-card overflow-hidden",
-        className,
+    <div className="rounded-xl border bg-card text-foreground">
+      {loading || (history === "error" && !useModel) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 p-4 text-sm">
+          <span role="status">{loading ? "Checking historical prices…" : "Historical prices unavailable. Showing a separate hypothetical trade."}</span>
+          {loading ? (
+            <button type="button" className={control} onClick={() => setUseModel(true)}>Use hypothetical</button>
+          ) : (
+            <button type="button" className={control} onClick={() => {
+              setHistory("loading");
+              setAttempt(n => n + 1);
+            }}>Retry history</button>
+          )}
+        </div>
+      ) : null}
+      {!loading && (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 border-b px-4 py-3 md:px-6">
+            <div className="flex-1 basis-65">
+              <div className="mb-1 font-mono text-xs font-medium uppercase tracking-wider text-amber-800 dark:text-amber-400">
+                {hypothetical ? "Hypothetical · Black-Scholes" : "Historical closes · Massive"} · {data.config.ticker}
+              </div>
+              <h3 className="text-xl font-semibold leading-tight tracking-tight md:text-2xl">{data.config.title}</h3>
+            </div>
+            {historyId && history !== "error" && (
+              <button type="button" className="min-h-11 text-sm underline underline-offset-4" onClick={() => setUseModel(!useModel)}>
+                {useModel ? "View historical replay" : "Try hypothetical trade"}
+              </button>
+            )}
+          </div>
+          <Walkthrough key={data.config.id} data={data} />
+        </>
       )}
-    >
-      {/* Meta */}
-      <div className="p-4 md:p-5 border-b border-border flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-muted-foreground mb-1">
-            {config.ticker} · {fmtDateShort(config.from)} → {fmtDateShort(config.to)}
-          </div>
-          <h3 className="text-xl md:text-2xl font-bold tracking-tight">
-            {config.title}
-          </h3>
-          <p className="text-sm text-muted-foreground mt-1 max-w-2xl">
-            {config.subtitle}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-muted-foreground">
-          {config.legs.map((leg, i) => (
-            <span
-              key={i}
-              className={cn(
-                "px-2 py-1 rounded border",
-                leg.side === "long"
-                  ? "text-green-500 border-green-500/30"
-                  : "text-red-500 border-red-500/30",
-              )}
-            >
-              {leg.side === "long" ? "L" : "S"} {leg.strike}
-              {leg.type === "call" ? "C" : "P"} · {leg.expiry}
-            </span>
-          ))}
-          {config.stockLeg ? (
-            <span className="px-2 py-1 rounded border text-green-500 border-green-500/30">
-              {config.stockLeg.side === "long" ? "L" : "S"} {config.stockLeg.qty} shares
-            </span>
-          ) : null}
-          <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full border border-border">
-            <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-            Daily closes
-          </span>
-        </div>
-      </div>
+    </div>
+  );
+}
 
-      {/* Overview chart */}
-      <div className="p-4 md:p-5 bg-card-hi/30 border-b border-border">
-        <div className="flex items-baseline justify-between mb-2 font-mono text-[11px] text-muted-foreground">
-          <span className="uppercase tracking-[0.14em]">
-            Scenario overview · underlying path with pivotal moments marked
-          </span>
-          <span>
-            {config.ticker} · {fmtDateShort(config.contextFrom ?? config.from)}{" "}
-            → {fmtDateShort(config.contextTo ?? config.to)}
-          </span>
-        </div>
-        <OverviewChart
-          config={config}
-          underlying={underlying}
-          activeDate={activeMoment?.date ?? null}
-          breakEven={breakEven}
-          onJumpToMoment={jumpToMoment}
-        />
-      </div>
+function Walkthrough({ data }: { data: ScenarioData }) {
+  const { config } = data;
+  const position = useMemo(() => scenarioPosition(data), [data]);
+  const [step, setStep] = useState(0);
+  const decision = config.decisions[step];
+  const snapshot = position.snapshot(decision.date);
+  const isLast = step === config.decisions.length - 1;
+  const hypothetical = data.source === "hypothetical";
+  const expiry = config.legs[0].expiry;
+  const label = hypothetical ? snapshot.dte ? "Model P/L" : "Expiry P/L" : "Marked P/L";
+  function select(index: number) {
+    track("Scenario explored", config.strategySlug);
+    setStep(index);
+  }
 
-      {/* Moments */}
-      <div>
-        {config.decisions.map((m, i) => (
-          <MomentCard
-            key={m.date}
-            config={config}
-            moment={m}
-            index={i}
-            snapshot={snapshots[i]!}
-            underlying={underlying}
-            entryClose={entryClose}
-            pnlSeries={pnlSeries}
-          />
+  return (
+    <>
+      <nav aria-label="Trade decisions" className="flex gap-1 border-b bg-muted/30 px-2 py-2 md:gap-2 md:px-6">
+        {config.decisions.map(({ date }, i) => (
+          <button type="button" key={date} aria-current={i === step ? "step" : undefined}
+            aria-label={`Step ${i + 1}, ${fmtDateShort(date)}`} onClick={() => select(i)}
+            className={cn("flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md border font-mono text-sm",
+              i === step ? "border-scenario-accent bg-scenario-accent/15 font-bold" : "border-transparent hover:bg-accent")}>
+            <span className={cn("grid size-6 place-items-center rounded-full text-xs",
+              i === step ? "bg-amber-400 text-black" : "border border-foreground/30")}>{i + 1}</span>
+            <span className="hidden sm:inline">{i === 0 ? "Entry" : date === expiry ? "Expiry" : fmtDateShort(date).split(",")[0]}</span>
+          </button>
         ))}
-      </div>
-
-      {/* Close banner */}
-      <ScenarioClose
-        config={config}
-        finalPnl={finalSnapshot?.pnl ?? null}
-        finalUnderlying={finalCandle?.close ?? null}
-        initialSpend={entryV}
-      />
-    </div>
-  );
-}
-
-function ScenarioClose({
-  config,
-  finalPnl,
-  finalUnderlying,
-  initialSpend,
-}: {
-  config: ScenarioConfigProp;
-  finalPnl: number | null;
-  finalUnderlying: number | null;
-  initialSpend: number | null;
-}) {
-  const retro = config.retrospective;
-  if (finalPnl == null) return null;
-  const realized = finalPnl;
-  const verdictColor =
-    realized > 0
-      ? "text-green-500"
-      : realized < 0
-        ? "text-red-500"
-        : "text-foreground";
-  const entryDate = config.decisions[0]?.date ?? config.from;
-  const exitDate =
-    config.decisions[config.decisions.length - 1]?.date ?? config.to;
-  const holdDays =
-    retro.holdDays ??
-    Math.max(
-      0,
-      Math.round(
-        (new Date(exitDate + "T00:00:00Z").getTime() -
-          new Date(entryDate + "T00:00:00Z").getTime()) /
-          86400000,
-      ),
-    );
-  const pctOfMax = retro.pctOfMax;
-  const returnOnRisk =
-    initialSpend != null && initialSpend > 0
-      ? (realized / initialSpend) * 100
-      : null;
-
-  return (
-    <div className="p-5 md:p-6 border-t border-border bg-linear-to-br from-card-hi/40 to-card">
-      <div className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted-foreground mb-1">
-        Scenario recap · {config.ticker}
-      </div>
-      <h4 className="text-xl md:text-2xl font-serif font-medium tracking-tight mb-4">
-        {retro.verdict}
-      </h4>
-      <div className="grid grid-cols-1 md:grid-cols-[1.3fr_1fr] gap-6 items-start">
-        <div>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 mb-4">
-            {initialSpend != null ? (
-              <StatCell
-                label={initialSpend < 0 ? "Initial credit" : "Initial debit"}
-                value={`$${Math.round(Math.abs(initialSpend)).toLocaleString("en-US")}`}
-                tone={initialSpend < 0 ? "text-green-500" : "text-red-500"}
-              />
-            ) : null}
-            <StatCell
-              label="Closing P/L"
-              value={fmtPL(realized)}
-              tone={verdictColor}
-            />
-            {returnOnRisk != null ? (
-              <StatCell
-                label="Return on debit"
-                value={`${returnOnRisk >= 0 ? "+" : ""}${returnOnRisk.toFixed(0)}%`}
-                tone={verdictColor}
-              />
-            ) : null}
-            {pctOfMax != null ? (
-              <StatCell
-                label="% of max"
-                value={`${(pctOfMax * 100).toFixed(0)}%`}
-              />
-            ) : null}
-            <StatCell label="Days held" value={`${holdDays}`} />
-            {finalUnderlying != null ? (
-              <StatCell
-                label={`${config.ticker} at exit`}
-                value={`$${finalUnderlying.toFixed(2)}`}
-              />
-            ) : null}
+      </nav>
+      <div className="grid items-start lg:grid-cols-[1.1fr_1fr]">
+        <div className="min-w-0 p-4 md:p-6">
+          <div aria-live="polite" aria-atomic="true">
+            <div className="flex flex-wrap items-center justify-between gap-1 font-mono text-xs text-foreground/75">
+              <span>Day {snapshot.day} · {fmtDateShort(decision.date)}</span>
+              <span>{snapshot.dte ? `${snapshot.dte} ${snapshot.dte === 1 ? "day" : "days"} left` : "Expiration"}</span>
+            </div>
+            <h4 className="mt-2 text-lg font-semibold leading-tight tracking-tight md:text-xl">{decision.title}</h4>
+            <div className="my-4 flex flex-wrap justify-between gap-3 border-y py-3">
+              <div>
+                <div className="text-xs text-foreground/75">{config.ticker} {hypothetical ? "price" : "close"}</div>
+                <div className="font-mono text-xl font-semibold md:text-2xl">{fmtMoney(snapshot.spot)}</div>
+              </div>
+              {data.source === "hypothetical" && snapshot.dte > 0 && (
+                <div>
+                  <div className="text-xs text-foreground/75">IV</div>
+                  <div className="font-mono text-xl font-semibold md:text-2xl">{data.config.model[step].ivPercent}%</div>
+                </div>
+              )}
+              <div>
+                <div className="text-xs text-foreground/75">{label}</div>
+                <div className={cn("font-mono text-xl font-semibold md:text-2xl", pnlTone(snapshot.pnl))}>{fmtPL(snapshot.pnl)}</div>
+              </div>
+            </div>
+            <p className="text-[15px] leading-relaxed">{decision.narrative}</p>
+            <NerdSays tone="quote" size="sm" className="mt-4">
+              <p className="text-sm font-medium leading-relaxed">{decision.question}</p>
+            </NerdSays>
           </div>
+          <div className="mt-5 flex flex-wrap justify-between gap-2">
+            <button type="button" disabled={!step} className={control} onClick={() => select(step - 1)}>
+              <ArrowLeft size={16}/> Back
+            </button>
+            <button type="button" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-amber-400 px-4 text-sm font-semibold text-black hover:bg-amber-300"
+              onClick={() => select(isLast ? 0 : step + 1)}>
+              {isLast ? <>Replay <RotateCcw size={16}/></> : <>Next step <ArrowRight size={16}/></>}
+            </button>
+          </div>
+          {isLast && (
+            <div className="mt-5 rounded-lg bg-muted/60 p-4 text-sm leading-relaxed">
+              <h5 className="mb-1 font-semibold">Trade review</h5>
+              {config.takeaway}
+            </div>
+          )}
         </div>
-        <div className="rounded border border-border bg-card/60 p-4">
-          <div className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-muted-foreground mb-2.5">
-            What this scenario teaches
-          </div>
-          <ul className="list-disc pl-5 text-sm leading-relaxed space-y-1.5">
-            {retro.lessons.map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
+        <div className="min-w-0 border-t p-4 md:p-6 lg:border-l lg:border-t-0">
+          <MomentCard snapshot={snapshot} entry={position.entryValue} hypothetical={hypothetical} expiry={expiry}/>
+          <OverviewChart data={data} snapshot={snapshot} position={position} />
         </div>
       </div>
-    </div>
+      <div className="border-t px-4 py-3 text-xs leading-relaxed text-foreground/80 md:px-6">
+        {data.source === "hypothetical"
+          ? "XYZ is fictional. Black-Scholes uses the same annual IV for all legs at each step, zero rates and dividends, 365 days per year and cent-rounded prices. Expiration uses intrinsic value."
+          : "Massive daily closes can come from different times. Last trades can differ from intrinsic value at expiration."}
+        {" "}P/L assumes unchanged legs and excludes fees and slippage. No execution prices are implied.
+      </div>
+    </>
   );
 }
-
-function StatCell({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: string;
-  tone?: string;
-}) {
-  return (
-    <div className="rounded border border-border bg-card/60 p-2.5">
-      <div className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted-foreground">
-        {label}
-      </div>
-      <div className={cn("font-mono text-base font-bold mt-1", tone)}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-type ScenarioConfigProp = import("@/lib/scenarios/types").ScenarioConfig;
