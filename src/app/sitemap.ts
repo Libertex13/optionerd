@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { getAllStrategySlugs } from "@/lib/strategies/definitions";
 import { features } from "@/lib/features";
+import { lessons } from "@/lib/learn/library";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const baseUrl = "https://optionerd.com";
@@ -38,5 +39,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
         ]
       : []),
     ...strategyPages,
+    { url: `${baseUrl}/learn`, priority: 0.8 },
+    ...lessons.map(({ slug }) => ({ url: `${baseUrl}/learn/${slug}`, priority: 0.7 })),
   ];
 }

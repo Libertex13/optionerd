@@ -96,6 +96,14 @@ export default function HomePage() {
             each day. Vega shows sensitivity to changes in implied volatility.
           </p>
         </div>
+        <div>
+          <h2 className="mb-2 text-base font-bold text-foreground">Practice a trading decision</h2>
+          <p>
+            <Link href="/learn/covered-call-upside" className="underline underline-offset-4">Compare a covered call with holding shares</Link>
+            {" "}or <Link href="/learn/shared-shock" className="underline underline-offset-4">stress a portfolio</Link>.
+            {" "}Explore the <Link href="/learn" className="underline underline-offset-4">options field guide</Link> for more interactive examples.
+          </p>
+        </div>
         <DisclaimerNote variant="calculator" className="pt-4 border-t border-border" />
       </section>
     </div>

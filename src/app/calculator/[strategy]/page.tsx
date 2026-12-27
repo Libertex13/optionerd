@@ -11,6 +11,7 @@ import { ScenarioPlayer } from "@/components/scenarios/ScenarioPlayer";
 import { DisclaimerNote } from "@/components/shared/DisclaimerNote";
 import { Separator } from "@/components/ui/separator";
 import Link from "next/link";
+import { lessons } from "@/lib/learn/library";
 
 interface StrategyPageProps {
   params: Promise<{ strategy: string }>;
@@ -203,6 +204,19 @@ export default async function StrategyPage({ params }: StrategyPageProps) {
             }}
           />
         </div>
+
+        <section className="mt-10">
+          <h2 className="mb-3 text-xl font-bold">Practice with worked examples</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {lessons.filter((lesson) => lesson.calculators.includes(def.slug)).slice(0, 2).map((lesson) => (
+              <Link key={lesson.slug} href={`/learn/${lesson.slug}`} className="rounded-md border bg-card p-4 hover:bg-accent">
+                <span className="font-semibold">{lesson.title}</span>
+                <span className="mt-1 block text-sm text-muted-foreground">{lesson.summary}</span>
+              </Link>
+            ))}
+          </div>
+          <Link className="mt-3 inline-block text-sm underline underline-offset-4" href="/learn">Explore all lessons</Link>
+        </section>
 
         <DisclaimerNote variant="calculator" className="mt-10" />
 

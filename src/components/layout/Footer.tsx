@@ -9,6 +9,9 @@ export function Footer() {
             &copy; {new Date().getFullYear()} optionerd.com
           </div>
           <nav className="flex flex-wrap justify-center gap-x-4 gap-y-2 font-mono text-xs text-muted-foreground">
+            <Link href="/learn" className="hover:text-foreground transition-colors">
+              Learn
+            </Link>
             <Link href="/calculator/long-call" className="hover:text-foreground transition-colors">
               Long Call
             </Link>
