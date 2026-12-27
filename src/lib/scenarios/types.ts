@@ -1,5 +1,3 @@
-export type MomentKind = "entry" | "adjust" | "exit" | "event" | "decay";
-
 export type ScenarioLeg = {
   side: "long" | "short";
   type: "call" | "put";
@@ -16,60 +14,36 @@ export type ScenarioStockLeg = {
 
 export type DecisionPoint = {
   date: string;
-  kind: MomentKind;
   title: string;
-  /** Short label shown next to the numbered pill on the overview chart. */
-  shortLabel?: string;
-  summary: string;
   narrative: string;
-  pivotal: boolean;
-  decision?: { k: string; v: string };
-  oneLine?: string;
-};
-
-export type ScenarioRetrospective = {
-  verdict: string;
-  realizedPL?: number;
-  pctOfMax?: number;
-  holdDays?: number;
-  lessons: string[];
+  question: string;
 };
 
 export type ScenarioConfig = {
   id: string;
   strategySlug: string;
   title: string;
-  subtitle: string;
   ticker: string;
   from: string;
   to: string;
-  /** Underlying chart window. Defaults to [from, to] if omitted. */
   contextFrom?: string;
   contextTo?: string;
   legs: ScenarioLeg[];
   stockLeg?: ScenarioStockLeg;
   decisions: DecisionPoint[];
-  retrospective: ScenarioRetrospective;
+  takeaway: string;
 };
 
-export type ScenarioCandle = {
-  date: string;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number;
+export type ModelScenario = ScenarioConfig & {
+  model: { spot: number; ivPercent: number }[];
 };
 
-export type ScenarioLegPrice = {
-  date: string;
-  close: number;
-  volume: number;
-};
+export type ScenarioPrice = { date: string; close: number };
 
 export type ScenarioData = {
-  config: ScenarioConfig;
-  underlying: ScenarioCandle[];
-  legPrices: ScenarioLegPrice[][];
-  source: "massive-historical";
-};
+  underlying: ScenarioPrice[];
+  legPrices: ScenarioPrice[][];
+} & (
+  | { source: "massive-historical"; config: ScenarioConfig }
+  | { source: "hypothetical"; config: ModelScenario }
+);

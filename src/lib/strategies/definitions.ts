@@ -530,13 +530,13 @@ Strangles are a cheaper vol bet for when you expect the move to be large. Choose
       "Calculate short strangle profit and loss. A premium-selling strategy that profits from range-bound stocks with undefined risk.",
     h1: "Short Strangle Calculator",
     description:
-      "A short strangle involves selling an OTM call and an OTM put. You collect premium and profit if the stock stays between your strikes. Warning: this strategy has unlimited risk on both sides.",
+      "Sell an out-of-the-money call and put. Keep the full credit if the stock finishes between the strikes. The uncovered call has unlimited risk, and the put can force you to buy shares well above market.",
     sentiment: "neutral",
     defaultOptionType: "call",
     defaultPositionType: "short",
     includeStockLeg: false,
     maxProfit: "Total credit received × 100",
-    maxLoss: "Unlimited (both directions)",
+    maxLoss: "Unlimited above the call. At zero, (put strike − credit) × 100 per pair",
     breakEvenFormula: "Call strike + Total credit / Put strike − Total credit",
     whenToUse: [
       "You think RV < IV — the market is overpricing the expected move, typically when IV rank is elevated",
@@ -545,7 +545,7 @@ Strangles are a cheaper vol bet for when you expect the move to be large. Choose
       "You accept more tail risk in exchange for a richer credit than an iron condor (no long wings paying premium out)",
     ],
     risks: [
-      "Unlimited loss on both sides — a gap move in either direction can produce catastrophic losses overnight",
+      "A gap up can create unlimited call losses. A gap down can leave you buying 100 shares per put at the strike.",
       "Short-vol positions earn slowly and lose fast: one bad event can erase months of premium collection",
       "Margin requirements are significant (portfolio margin helps; Reg T is punitive)",
       "Vega negative — a vol spike hurts even before price moves meaningfully",
@@ -554,17 +554,17 @@ Strangles are a cheaper vol bet for when you expect the move to be large. Choose
     educationalContent: `
 ## How a Short Strangle Works
 
-Sell an OTM call and an OTM put with the same expiration. You collect a net credit and want the stock to stay between the strikes. Max profit (the credit) is realized if both legs expire worthless. Losses are unlimited if the stock trends hard in either direction.
+Sell an OTM call and an OTM put with the same expiration. You collect a net credit and want the stock to stay between the strikes. Max profit (the credit) is realized if both legs expire worthless. The call has unlimited risk. The largest downside loss occurs if the stock falls to zero.
 
 ### Example
 AAPL at $195. Sell the $205 call for $2.20, sell the $185 put for $1.90. Total credit: $4.10 ($410).
 
 - **AAPL at $195 at expiration**: Both expire OTM. Keep the **$410**.
 - **AAPL at $220 at expiration**: Call is $15 ITM. Loss = ($15 − $4.10) × 100 = **$1,090**.
-- **AAPL at $170 at expiration**: Put is $15 ITM. Loss = **$1,090**. (And keep going — this is uncapped.)
+- **AAPL at $170 at expiration**: Put is $15 ITM. Loss = **$1,090**. At zero the loss would reach **$18,090**.
 
 ### The Real Bet: RV < IV
-A short strangle is the mirror of a long straddle. You're selling the market's implied move. You win when realized volatility turns out lower than what you were paid for. This is why IV rank matters: selling vol when vol is already cheap is bad risk-reward.
+A short strangle is the opposite of a long strangle. Lower implied volatility can help before expiration. At expiration, the result depends on the final stock price, both strikes and the credit received.
 
 ### Greek Profile
 - **Theta: positive** — time passing is your biggest edge

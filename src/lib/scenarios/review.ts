@@ -2,7 +2,7 @@ import type { ScenarioData } from "@/lib/scenarios/types";
 
 // Reviewed closes in decision order. Each row is [underlying, ...option legs].
 // A provider revision or history window change must not silently change a lesson.
-const reviewed: Record<string, number[][]> = {
+export const reviewed: Readonly<Record<string, readonly (readonly number[])[]>> = {
   "bull-call-spread": [
     [134.83, 9.55, 3.35], [172.41, 27.21, 8.55], [177.99, 29.75, 7.95], [176.67, 26.75, 0.01],
   ],
@@ -31,7 +31,7 @@ const reviewed: Record<string, number[][]> = {
 export function matchesReview({ config, underlying, legPrices }: Omit<ScenarioData, "source">): boolean {
   const rows = reviewed[config.strategySlug];
   const series = [underlying, ...legPrices];
-  return rows?.length === config.decisions.length && legPrices.length === config.legs.length &&
+  return !("model" in config) && rows?.length === config.decisions.length && legPrices.length === config.legs.length &&
     config.decisions.every(({ date }, i) => rows[i].length === series.length &&
       series.every((prices, j) => prices.find(p => p.date === date)?.close === rows[i][j]));
 }
